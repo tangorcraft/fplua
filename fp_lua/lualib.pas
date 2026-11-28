@@ -70,6 +70,10 @@ procedure luaL_openlibs(const L: Plua_State);
 
 implementation
 
+uses
+  fp_lua,
+  lauxlib;
+
 function luaopen_base(const L: Plua_State): Integer;
 begin
 
@@ -125,9 +129,60 @@ begin
 
 end;
 
-procedure luaL_openlibs(const L: Plua_State);
-begin
+(*
+** If you embed Lua in your program and need to open the standard
+** libraries, call luaL_openlibs in your program. If you need a
+** different set of libraries, copy this file to your project and edit
+** it to suit your needs.
+**
+** You can also *preload* libraries, so that a later 'require' can
+** open the library, which is already linked to the application.
+** For that, do the following code:
+**
+**  luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_PRELOAD_TABLE);
+**  lua_pushcfunction(L, luaopen_modname);
+**  lua_setfield(L, -2, modname);
+**  lua_pop(L, 1);  // remove PRELOAD table
+*)
 
+(*
+** these libs are loaded by lua.c and are readily available to any Lua
+** program
+*)
+const
+  loadedlibs_count = 11;
+  // it is sad that pascal can't calculate constant array size automatically
+  // array index range from 0 to count to accomodate 'null' element
+  loadedlibs: array[0..loadedlibs_count] of luaL_Reg = (
+    (name: '_G'; func: @luaopen_base),
+    (name: LUA_LOADLIBNAME; func: @luaopen_package),
+    (name: LUA_COLIBNAME; func: @luaopen_coroutine),
+    (name: LUA_TABLIBNAME; func: @luaopen_table),
+    (name: LUA_IOLIBNAME; func: @luaopen_io),
+    (name: LUA_OSLIBNAME; func: @luaopen_os),
+    (name: LUA_STRLIBNAME; func: @luaopen_string),
+    (name: LUA_MATHLIBNAME; func: @luaopen_math),
+    (name: LUA_UTF8LIBNAME; func: @luaopen_utf8),
+    (name: LUA_DBLIBNAME; func: @luaopen_debug),
+  {$ifdef LUA_COMPAT_BITLIB}
+    (name: LUA_BITLIBNAME; func: @luaopen_bit32),
+  {$else}
+    (name: Nil; func: Nil),
+  {$endif}
+    (name: Nil; func: Nil)
+  );
+
+procedure luaL_openlibs(const L: Plua_State);
+var
+  i: Integer;
+begin
+  //* "require" functions from 'loadedlibs' and set results to global table */
+  for i := 0 to loadedlibs_count do
+    if loadedlibs[i].func <> nil then
+    begin
+      luaL_requiref(L, loadedlibs[i].name, loadedlibs[i].func, 1);
+      lua_pop(L, 1);  //* remove lib */
+    end;
 end;
 
 end.
