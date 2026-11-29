@@ -94,6 +94,7 @@ type
     2:(i: lua_Integer);
     3:(ts: PTString);
   end;  //* semantics information */
+  PSemInfo = ^SemInfo;
 
   Token = record
     token: Integer;

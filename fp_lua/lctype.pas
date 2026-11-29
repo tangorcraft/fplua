@@ -100,6 +100,8 @@ const
   ESC_t = #$09; ESC_ti = $09;
   ESC_v = #$0b; ESC_vi = $0b;
 
+  UCHAR_MAX = $FF;
+
 implementation
 
 //uses
@@ -120,7 +122,6 @@ const
   MASK_SPACEBIT      = 1 shl SPACEBIT;
   MASK_XDIGITBIT     = 1 shl XDIGITBIT;
 
-  UCHAR_MAX = 255;
   (* two more entries for 0 and -1 (EOZ) *)
   luai_ctype_: array[0..UCHAR_MAX+1] of Byte = (
   $00,  //* EOZ */
