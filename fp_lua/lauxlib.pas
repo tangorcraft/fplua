@@ -318,7 +318,7 @@ function luaL_optlong(const L: Plua_State; const arg: Integer;
 implementation
 
 uses
-  SysUtils, fp_lua;
+  SysUtils, fp_lua, lctype;
 
 type
   (* userdata to box arbitrary data *)
@@ -991,7 +991,7 @@ begin
   begin
     repeat  //* skip first line */
       c := getc(lf.f);
-    until (c = EOF) or (c = 13);
+    until (c = EOF) or (c = ESC_ni);
     cp := getc(lf.f);  //* skip end-of-line, if present */
     Result := true;  //* there was a comment */
   end
@@ -1022,7 +1022,7 @@ begin
   end;
   if (skipcomment(lf, c)) then //* read initial portion */
   begin
-    lf.buff[lf.n] := #13;  //* add line to correct line numbers */
+    lf.buff[lf.n] := ESC_n;  //* add line to correct line numbers */
     inc(lf.n);
   end;
   if (c = ord(LUA_SIGNATURE[0])) and (filename <> nil) then   //* binary file? */
@@ -1115,7 +1115,7 @@ end;
 //static int panic (lua_State *L)
 function panic(const L: Plua_State): Integer;
 begin
-  lua_writestringerror('PANIC: unprotected error in call to Lua API (%s)'#13,
+  lua_writestringerror('PANIC: unprotected error in call to Lua API (%s)'+ESC_n,
                         [lua_tostring(L, -1)]);
   Result := 0;  //* return to Lua to abort */
 end;
@@ -1212,7 +1212,7 @@ begin
   else
     n1 := -1;
   if (msg <> nil) then
-    lua_pushfstring(L, '%s'#13, [msg]);
+    lua_pushfstring(L, '%s'+ESC_n, [msg]);
   luaL_checkstack(L, 10, Nil);
   lua_pushliteral(L, 'stack traceback:');
   while (lua_getstack(L1, level, @ar) <> 0) do
@@ -1221,20 +1221,20 @@ begin
     if (n1 = 0) then  //* too many levels? */
     begin
       dec(n1);
-      lua_pushliteral(L, #13#9'...');  //* add a '...' */
+      lua_pushliteral(L, ESC_n+ESC_t+'...');  //* add a '...' */
       level := last - LEVELS2 + 1;  //* and skip to last ones */
     end
     else
     begin
       dec(n1);
       lua_getinfo(L1, 'Slnt', @ar);
-      lua_pushfstring(L, #13#9'%s:', [ar.short_src]);
+      lua_pushfstring(L, ESC_n+ESC_t+'%s:', [ar.short_src]);
       if (ar.currentline > 0) then
         lua_pushfstring(L, '%d:', [ar.currentline]);
       lua_pushliteral(L, ' in ');
       pushfuncname(L, @ar);
       if (ar.istailcall <> 0) then
-        lua_pushliteral(L, #13#9'(...tail calls...)');
+        lua_pushliteral(L, ESC_n+ESC_t+'(...tail calls...)');
       lua_concat(L, lua_gettop(L) - top);
     end;
   end;

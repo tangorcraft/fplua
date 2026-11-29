@@ -8,11 +8,11 @@ unit lundump;
 interface
 
 uses
-  fplua_types, fplua_common, lzio;
+  fplua_types, fplua_common, lzio, lctype;
 
 (* data to catch conversion errors *)
 const
-  LUAC_DATA     = #$19#$93#10#13#$1A#13; //"\x19\x93\r\n\x1a\n"
+  LUAC_DATA     = #$19#$93+ESC_r+ESC_n+#$1A+ESC_n; //"\x19\x93\r\n\x1a\n"
 
   LUAC_INT      = $5678;
   LUAC_NUM      = cast_num(370.5);

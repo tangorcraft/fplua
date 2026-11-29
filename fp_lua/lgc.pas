@@ -97,7 +97,6 @@ procedure luaC_objbarrier(const L: Plua_State; const p, o: PGCObject);
 
 procedure luaC_upvalbarrier(const L: Plua_State; const uv: PUpVal);
 
-//TODO
 procedure luaC_fix(const L: Plua_State; const o: PGCObject);
 procedure luaC_freeallobjects(const L: Plua_State);
 procedure luaC_step(const L: Plua_State);
@@ -121,7 +120,7 @@ uses
 (*
 ** some useful bit tricks
 *)
-// TODO
+// unwrapping these macros
 //#define resetbits(x,m)          ((x) &= cast(lu_byte, ~(m)))
 //#define setbits(x,m)            ((x) |= (m))
 //#define testbits(x,m)           ((x) & (m))
