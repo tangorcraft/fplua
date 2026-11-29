@@ -28,6 +28,7 @@ const
 * grep "ORDER RESERVED"
 *)
 type
+  {$SCOPEDENUMS ON}
   RESERVED = (
     //* terminal symbols denoted by reserved words */
     TK_AND = FIRST_RESERVED, TK_BREAK,
@@ -40,10 +41,52 @@ type
     TK_DBCOLON, TK_EOS,
     TK_FLT, TK_INT, TK_NAME, TK_STRING
   );
+  {$SCOPEDENUMS OFF}
+  // redefining individual members as integer constants;
+const
+  TK_AND = ord(RESERVED.TK_AND);
+  TK_BREAK = ord(RESERVED.TK_BREAK);
+  TK_DO = ord(RESERVED.TK_DO);
+  TK_ELSE = ord(RESERVED.TK_ELSE);
+  TK_ELSEIF = ord(RESERVED.TK_ELSEIF);
+  TK_END = ord(RESERVED.TK_END);
+  TK_FALSE = ord(RESERVED.TK_FALSE);
+  TK_FOR = ord(RESERVED.TK_FOR);
+  TK_FUNCTION = ord(RESERVED.TK_FUNCTION);
+  TK_GOTO = ord(RESERVED.TK_GOTO);
+  TK_IF = ord(RESERVED.TK_IF);
+  TK_IN = ord(RESERVED.TK_IN);
+  TK_LOCAL = ord(RESERVED.TK_LOCAL);
+  TK_NIL = ord(RESERVED.TK_NIL);
+  TK_NOT = ord(RESERVED.TK_NOT);
+  TK_OR = ord(RESERVED.TK_OR);
+  TK_REPEAT = ord(RESERVED.TK_REPEAT);
+  TK_RETURN = ord(RESERVED.TK_RETURN);
+  TK_THEN = ord(RESERVED.TK_THEN);
+  TK_TRUE = ord(RESERVED.TK_TRUE);
+  TK_UNTIL = ord(RESERVED.TK_UNTIL);
+  TK_WHILE = ord(RESERVED.TK_WHILE);
+  TK_IDIV = ord(RESERVED.TK_IDIV);
+  TK_CONCAT = ord(RESERVED.TK_CONCAT);
+  TK_DOTS = ord(RESERVED.TK_DOTS);
+  TK_EQ = ord(RESERVED.TK_EQ);
+  TK_GE = ord(RESERVED.TK_GE);
+  TK_LE = ord(RESERVED.TK_LE);
+  TK_NE = ord(RESERVED.TK_NE);
+  TK_SHL = ord(RESERVED.TK_SHL);
+  TK_SHR = ord(RESERVED.TK_SHR);
+  TK_DBCOLON = ord(RESERVED.TK_DBCOLON);
+  TK_EOS = ord(RESERVED.TK_EOS);
+  TK_FLT = ord(RESERVED.TK_FLT);
+  TK_INT = ord(RESERVED.TK_INT);
+  TK_NAME = ord(RESERVED.TK_NAME);
+  TK_STRING = ord(RESERVED.TK_STRING);
+
+
 
 //* number of reserved words */
 const
-  NUM_RESERVED   = ord(TK_WHILE) - FIRST_RESERVED + 1;
+  NUM_RESERVED   = TK_WHILE - FIRST_RESERVED + 1;
 
 type
   SemInfo = record case byte of
