@@ -34,6 +34,7 @@ type
     OPR_AND, OPR_OR,
     OPR_NOBINOPR
   );
+  BinOpr_range = OPR_ADD..OPR_OR;
 
 
 type
@@ -105,7 +106,7 @@ procedure luaK_patchtohere(const fs: PFuncState; const list: Integer);
 //LUAI_FUNC void luaK_patchclose (FuncState *fs, int list, int level);
 procedure luaK_patchclose(const fs: PFuncState; list, level: Integer);
 //LUAI_FUNC void luaK_concat (FuncState *fs, int *l1, int l2);
-procedure luaK_concat(const fs: PFuncState; const l1: PInteger; const l2: Integer);
+procedure luaK_concat(const fs: PFuncState; var l1: Integer; const l2: Integer);
 //LUAI_FUNC int luaK_getlabel (FuncState *fs);
 function luaK_getlabel(const fs: PFuncState): Integer;
 //LUAI_FUNC void luaK_prefix (FuncState *fs, UnOpr op, expdesc *v, int line);
@@ -573,7 +574,7 @@ var
 begin
   discharge2reg(fs, e, reg);
   if (e^.k = VJMP) then //* expression itself is a test? */
-    luaK_concat(fs, @e^.t, e^.u.info);  //* put this jump in 't' list */
+    luaK_concat(fs, e^.t, e^.u.info);  //* put this jump in 't' list */
   if (hasjumps(e)) then
   begin
     //int final;  //* position after whole expression */
@@ -1140,7 +1141,7 @@ begin
       pc := jumponcond(fs, e, 0);  //* jump when false */
     end;
   end;
-  luaK_concat(fs, @e^.f, pc);  //* insert new jump in false list */
+  luaK_concat(fs, e^.f, pc);  //* insert new jump in false list */
   luaK_patchtohere(fs, e^.t);  //* true list jumps to here (to go through) */
   e^.t := NO_JUMP;
 end;
@@ -1162,7 +1163,7 @@ begin
     else
       pc := jumponcond(fs, e, 1);  //* jump if true */
   end;
-  luaK_concat(fs, @e^.t, pc);  //* insert new jump in 't' list */
+  luaK_concat(fs, e^.t, pc);  //* insert new jump in 't' list */
   luaK_patchtohere(fs, e^.f);  //* false list jumps to here (to go through) */
   e^.f := NO_JUMP;
 end;
@@ -1261,7 +1262,7 @@ begin
   //int j;
   fs^.jpc := NO_JUMP;  //* no more jumps to here */
   Result := luaK_codeAsBx(fs, OP_JMP, 0, NO_JUMP);
-  luaK_concat(fs, @Result, jpc);  //* keep them on hold */
+  luaK_concat(fs, Result, jpc);  //* keep them on hold */
   //return j;
 end;
 
@@ -1296,7 +1297,7 @@ end;
 procedure luaK_patchtohere(const fs: PFuncState; const list: Integer);
 begin
   luaK_getlabel(fs);  //* mark "here" as a jump target */
-  luaK_concat(fs, @fs^.jpc, list);
+  luaK_concat(fs, fs^.jpc, list);
 end;
 
 (*
@@ -1320,17 +1321,17 @@ end;
 (*
 ** Concatenate jump-list 'l2' into jump-list 'l1'
 *)
-procedure luaK_concat(const fs: PFuncState; const l1: PInteger; const l2: Integer);
+procedure luaK_concat(const fs: PFuncState; var l1: Integer; const l2: Integer);
 var
   list, next: integer;
 begin
   if (l2 = NO_JUMP) then //* nothing to concatenate? */
     Exit
-  else if (l1^ = NO_JUMP) then //* no original list? */
-    l1^ := l2  //* 'l1' points to 'l2' */
+  else if (l1 = NO_JUMP) then //* no original list? */
+    l1 := l2  //* 'l1' points to 'l2' */
   else
   begin
-    list := l1^;
+    list := l1;
     next := getjump(fs, list);
     while (next <> NO_JUMP) do //* find last element */
     begin
@@ -1418,13 +1419,13 @@ begin
     OPR_AND: begin
       lua_assert(e1^.t = NO_JUMP);  //* list closed by 'luK_infix' */
       luaK_dischargevars(fs, e2);
-      luaK_concat(fs, @e2^.f, e1^.f);
+      luaK_concat(fs, e2^.f, e1^.f);
       e1^ := e2^;
     end;
     OPR_OR: begin
       lua_assert(e1^.f = NO_JUMP);  //* list closed by 'luK_infix' */
       luaK_dischargevars(fs, e2);
-      luaK_concat(fs, @e2^.t, e1^.t);
+      luaK_concat(fs, e2^.t, e1^.t);
       e1^ := e2^;
     end;
     OPR_CONCAT: begin

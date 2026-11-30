@@ -15,6 +15,7 @@ type
 
 const
   FIRST_RESERVED = 257;
+  SHRT_MAX = high(lu_short);
 
 
 //#if !defined(LUA_ENV)
@@ -189,7 +190,7 @@ type
     n: Integer;  //* number of entries in use */
     size: Integer;  //* array size */
   end;
-
+  PLabellist = ^Labellist;
 
 (* dynamic structures used by the parser *)
 type
@@ -208,9 +209,19 @@ type
 
 
 (* control of blocks *)
-//struct BlockCnt;  //* defined in lparser.c */
+(*
+** nodes for block list (list of active blocks)
+*)
 type
-  PBlockCnt = type Pointer;
+  PBlockCnt = ^BlockCnt;
+  BlockCnt = record
+    previous: PBlockCnt;  //* chain */
+    firstlabel: Integer;  //* index of first label in this block */
+    firstgoto: Integer;  //* index of first pending goto in this block */
+    nactvar: lu_byte;  //* # active locals outside the block */
+    upval: Boolean;  //* true if some variable in the block is an upvalue */
+    isloop: Boolean;  //* true if 'block' is a loop */
+  end;
 
 
 { Types needing forward declarations must be defined inside the same type block }

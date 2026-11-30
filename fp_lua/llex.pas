@@ -10,7 +10,7 @@ interface
 uses
   fplua_common, fplua_types, fplua_lp_common, lzio;
 
-// TODO
+
 //LUAI_FUNC void luaX_init (lua_State *L);
 //LUAI_FUNC void luaX_setinput (lua_State *L, LexState *ls, ZIO *z,
 //                              TString *source, int firstchar);
