@@ -370,7 +370,7 @@ type
 *)
 //typedef void * (*lua_Alloc) (void *ud, void *ptr, size_t osize, size_t nsize);
 type
-  lua_Alloc = function (ud: Pointer; ptr: Pointer; osize: SizeUInt; nsize: SizeUInt): Pointer;
+  lua_Alloc = function (const ud: Pointer; ptr: Pointer; const osize, nsize: SizeUInt): Pointer;
 
 (*
 ** RCS ident string

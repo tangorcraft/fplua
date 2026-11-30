@@ -62,22 +62,91 @@ LUAI_FUNC void *luaM_growaux_ (lua_State *L, void *block, int *size,
                                size_t size_elem, int limit,
                                const char *what);
 
-function luaM_realloc_(const L: Plua_State; const block: Pointer; const oldsize, size: SizeUInt): Pointer;
+function luaM_realloc_(const L: Plua_State; const block: Pointer; const osize, nsize: SizeUInt): Pointer;
 function luaM_growaux_(const L: Plua_State; const block: Pointer; var size: Integer;
   const size_elem: SizeUInt; const limit: Integer; const what: PChar): Pointer;
 }
 implementation
 
-function luaM_realloc_(const L: Plua_State; const block: Pointer; const oldsize,
-  size: SizeUInt): Pointer;
-begin
+uses
+  fp_lua,
+  ldebug, ldo, lgc, lobject, lstate;
 
+(*
+** About the realloc function:
+** void * frealloc (void *ud, void *ptr, size_t osize, size_t nsize);
+** ('osize' is the old size, 'nsize' is the new size)
+**
+** * frealloc(ud, NULL, x, s) creates a new block of size 's' (no
+** matter 'x').
+**
+** * frealloc(ud, p, x, 0) frees the block 'p'
+** (in this specific case, frealloc must return NULL);
+** particularly, frealloc(ud, NULL, 0, 0) does nothing
+** (which is equivalent to free(NULL) in ISO C)
+**
+** frealloc returns NULL if it cannot create or reallocate the area
+** (any reallocation to an equal or smaller size cannot fail!)
+*)
+
+const
+  MINSIZEARRAY = 4;
+
+(*
+** generic allocation routine.
+*)
+function luaM_realloc_(const L: Plua_State; const block: Pointer; const osize,
+  nsize: SizeUInt): Pointer;
+var
+  g: Pglobal_State;
+  realosize: SizeUInt;
+begin
+  g := L^.l_G;
+  if block <> nil then
+    realosize := osize
+  else
+    realosize := 0;
+  lua_assert((realosize = 0) = (block = Nil));
+
+{$ifdef HARDMEMTESTS}
+  if (nsize > realosize) and (g^.gcrunning <> 0) then
+    luaC_fullgc(L, True);  //* force a GC whenever possible */
+{$endif}
+  Result := g^.frealloc(g^.ud, block, osize, nsize);
+  if (Result = Nil) and (nsize > 0) then
+  begin
+    lua_assert(nsize > realosize);  //* cannot fail when shrinking a block */
+    if (g^.version <> nil) then  //* is state fully built? */
+    begin
+      luaC_fullgc(L, True);  //* try to free some memory... */
+      Result := g^.frealloc(g^.ud, block, osize, nsize);  //* try again */
+    end;
+    if (Result = Nil) then
+      luaD_throw(L, LUA_ERRMEM);
+  end;
+  lua_assert((nsize = 0) = (Result = Nil));
+  g^.GCdebt := (g^.GCdebt + nsize) - realosize;
 end;
 
 function luaM_growaux_(const L: Plua_State; const block: Pointer; var size: Integer;
   const size_elem: SizeUInt; const limit: Integer; const what: PChar): Pointer;
+var
+  newsize: Integer;
 begin
-
+  if size >= (limit div 2) then   //* cannot double it? */
+  begin
+    if (size >= limit) then //* cannot grow even a little? */
+      luaG_runerror(L, 'too many %s (limit is %d)', [what, limit]);
+    newsize := limit;  //* still have at least one free place */
+  end
+  else
+  begin
+    newsize := size*2;
+    if (newsize < MINSIZEARRAY) then
+      newsize := MINSIZEARRAY;  //* minimum size */
+  end;
+  Result := luaM_reallocv(L, block, size, newsize, size_elem);
+  size := newsize;  //* update only when everything else is OK */
 end;
 (* not to be called directly END *)
 
@@ -170,7 +239,7 @@ end;
 
 procedure luaM_toobig(const L: Plua_State);
 begin
-
+  luaG_runerror(L, 'memory allocation error: block too big');
 end;
 
 end.

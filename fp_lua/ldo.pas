@@ -106,7 +106,7 @@ type
 //#define LUAI_THROW(L,c)         throw(c)
 procedure LUAI_THROW(const L; const c: Plua_longjmp);
 begin
-  raise ELuaException.CreateFmt('fp-lua error#%d',[c^.status]) at
+  raise ELuaException.CreateFmt('fp-lua error #%d',[c^.status]) at
   {$IFDEF FPC}
   get_caller_addr(get_frame);
   {$else Delphi}

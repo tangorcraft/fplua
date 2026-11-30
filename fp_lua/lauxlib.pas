@@ -1092,7 +1092,7 @@ begin
 end;
 
 //static void *l_alloc (void *ud, void *ptr, size_t osize, size_t nsize)
-function l_alloc(ud: Pointer; ptr: Pointer; osize: SizeUInt; nsize: SizeUInt): Pointer;
+function l_alloc(const ud: Pointer; ptr: Pointer; const osize, nsize: SizeUInt): Pointer;
 var
   newptr: Pointer;
 begin
