@@ -58,6 +58,35 @@ function issweepphase(const g: Pglobal_State): Boolean;
 function keepinvariant(const g: Pglobal_State): Boolean;
 
 
+(*
+** some useful bit tricks
+*)
+// unwrapped these macros
+//#define resetbits(x,m)          ((x) &= cast(lu_byte, ~(m)))
+//#define setbits(x,m)            ((x) |= (m))
+//#define testbits(x,m)           ((x) & (m))
+//#define bitmask(b)              (1<<(b))
+//#define bit2mask(b1,b2)         (bitmask(b1) | bitmask(b2))
+//#define l_setbit(x,b)           setbits(x, bitmask(b))
+//#define resetbit(x,b)           resetbits(x, bitmask(b))
+//#define testbit(x,b)            testbits(x, bitmask(b))
+
+
+(* Layout for bit use in 'marked' field: *)
+const
+  WHITE0BIT      = 0;  //* object is white (type 0) */
+  WHITE1BIT      = 1;  //* object is white (type 1) */
+  BLACKBIT       = 2;  //* object is black */
+  FINALIZEDBIT   = 3;  //* object has been marked for finalization */
+  (* bit 7 is currently used by tests (luaL_checkmemory) *)
+  bitmask_WHITE0BIT    = (1 shl WHITE0BIT);
+  bitmask_WHITE1BIT    = (1 shl WHITE1BIT);
+  bitmask_BLACKBIT     = (1 shl BLACKBIT);
+  bitmask_FINALIZEDBIT = (1 shl FINALIZEDBIT);
+
+  //#define WHITEBITS       bit2mask(WHITE0BIT, WHITE1BIT)
+  WHITEBITS            = bitmask_WHITE0BIT or bitmask_WHITE1BIT;
+
 function iswhite(const x: PGCObject): Boolean;
 function isblack(const x: PGCObject): Boolean;
 //* neither white nor black */
@@ -116,35 +145,6 @@ implementation
 uses
   SysUtils,
   ldo, lfunc, lmem, lobject, lstate, lstring, ltable, ltm;
-
-(*
-** some useful bit tricks
-*)
-// unwrapping these macros
-//#define resetbits(x,m)          ((x) &= cast(lu_byte, ~(m)))
-//#define setbits(x,m)            ((x) |= (m))
-//#define testbits(x,m)           ((x) & (m))
-//#define bitmask(b)              (1<<(b))
-//#define bit2mask(b1,b2)         (bitmask(b1) | bitmask(b2))
-//#define l_setbit(x,b)           setbits(x, bitmask(b))
-//#define resetbit(x,b)           resetbits(x, bitmask(b))
-//#define testbit(x,b)            testbits(x, bitmask(b))
-
-
-(* Layout for bit use in 'marked' field: *)
-const
-  WHITE0BIT      = 0;  //* object is white (type 0) */
-  WHITE1BIT      = 1;  //* object is white (type 1) */
-  BLACKBIT       = 2;  //* object is black */
-  FINALIZEDBIT   = 3;  //* object has been marked for finalization */
-  (* bit 7 is currently used by tests (luaL_checkmemory) *)
-  bitmask_WHITE0BIT    = (1 shl WHITE0BIT);
-  bitmask_WHITE1BIT    = (1 shl WHITE1BIT);
-  bitmask_BLACKBIT     = (1 shl BLACKBIT);
-  bitmask_FINALIZEDBIT = (1 shl FINALIZEDBIT);
-
-  //#define WHITEBITS       bit2mask(WHITE0BIT, WHITE1BIT)
-  WHITEBITS            = bitmask_WHITE0BIT or bitmask_WHITE1BIT;
 
 //#define issweepphase(g)  \
 //        (GCSswpallgc <= (g)->gcstate && (g)->gcstate <= GCSswpend)

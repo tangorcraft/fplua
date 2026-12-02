@@ -24,6 +24,7 @@ Lua is free software distributed under the terms of the MIT license, Copyright Â
 While I try to write code as close to C implementation as possible, there is
 a lof of differences between C and Pascal, here some important ones:
 * `lua_yield` function (macros over 'lua_yieldk') renamed to `lua_yield0` to differentiate from `LUA_YIELD` constant;
+* all procedures and functions use default calling conventions, i.e. `lua_CFunction`, `lua_KFunction` etc, are **not** `cdecl`;
 
 # FP-Lua License
 

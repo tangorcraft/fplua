@@ -59,7 +59,7 @@ type
   ** Type for continuation functions
   *)
   //typedef int (*lua_KFunction) (lua_State *L, int status, lua_KContext ctx);
-  lua_KFunction = function (L: Plua_State; status: Integer; ctx: lua_KContext): Integer;
+  lua_KFunction = function (const L: Plua_State; const status: Integer; const ctx: lua_KContext): Integer;
 
   (*
   ** Type for functions that read/write blocks when loading/dumping Lua chunks

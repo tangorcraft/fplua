@@ -579,17 +579,17 @@ end;
 
 function lua_newstate(const f: lua_Alloc; const ud: Pointer): Plua_State;
 begin
-
+  Result := lstate.lua_newstate(f, ud);
 end;
 
 procedure lua_close(const L: Plua_State);
 begin
-
+  lstate.lua_close(L);
 end;
 
 function lua_newthread(const L: Plua_State): Plua_State;
 begin
-
+  Result := lstate.lua_newthread(L);
 end;
 
 function lua_atpanic(const L: Plua_State; const panicf: lua_CFunction): lua_CFunction;
