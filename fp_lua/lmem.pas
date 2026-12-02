@@ -69,8 +69,7 @@ function luaM_growaux_(const L: Plua_State; const block: Pointer; var size: Inte
 implementation
 
 uses
-  fp_lua,
-  ldebug, ldo, lgc, lobject, lstate;
+  ldebug, ldo, lgc;
 
 (*
 ** About the realloc function:
@@ -226,7 +225,8 @@ end;
 procedure luaM_growvector(const L: Plua_State; var v: Pointer; const nelems: Integer;
   var size: Integer; const sizeof_t: SizeUInt; const limit: Integer; const e: PChar);
 begin
-  v := luaM_growaux_(L, v, size, sizeof_t, limit, e);
+  if (nelems + 1) > size then
+    v := luaM_growaux_(L, v, size, sizeof_t, limit, e);
 end;
 
 //#define luaM_reallocvector(L, v,oldn,n,t) \

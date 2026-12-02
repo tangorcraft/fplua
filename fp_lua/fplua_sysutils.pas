@@ -14,8 +14,15 @@ const
   BUFSIZ = 8192;
   EOF = -1;
 
+type
+  Tchar_set = set of AnsiChar;
+
 procedure memcpy(const dest, source: Pointer; const count: SizeUInt); inline;
 function memcmp(const p1, p2: Pointer; const count: SizeInt): boolean; inline;
+function strpbrk(const dest: PChar; const breakset: PChar): PChar;
+function strpbrk(const dest: PChar; const breakset: Tchar_set): PChar;
+function strspn(const str1, str2: PChar): SizeUInt;
+function strspn(const str1: PChar; const str2_set: Tchar_set): SizeUInt;
 function strerror(const err: integer): PChar;
 function errno: Integer;
 
@@ -65,6 +72,52 @@ Var
 {$endif FPC_HAS_FEATURE_THREADING}
   last_error: String;
   fpStdIn, fpStdOut, fpStdErr: fplua_FileRec;
+
+function strpbrk(const dest: PChar; const breakset: PChar): PChar;
+begin
+  Result := dest;
+  while Result^ <> #0 do
+  begin
+    if strscan(breakset, Result^) <> nil then
+      Exit;
+    inc(Result);
+  end;
+  Result := nil;
+end;
+
+function strpbrk(const dest: PChar; const breakset: Tchar_set): PChar;
+begin
+  Result := dest;
+  while Result^ <> #0 do
+  begin
+    if Result^ in breakset then
+      Exit;
+    inc(Result);
+  end;
+  Result := nil;
+end;
+
+function strspn(const str1, str2: PChar): SizeUInt;
+begin
+  Result := 0;
+  while str1[Result] <> #0 do
+  begin
+    if StrScan(str2, str1[Result]) = nil then
+      Exit;
+    inc(Result);
+  end;
+end;
+
+function strspn(const str1: PChar; const str2_set: Tchar_set): SizeUInt;
+begin
+  Result := 0;
+  while str1[Result] <> #0 do
+  begin
+    if not (str1[Result] in str2_set) then
+      Exit;
+    inc(Result);
+  end;
+end;
 
 function strerror(const err: integer): PChar;
 begin

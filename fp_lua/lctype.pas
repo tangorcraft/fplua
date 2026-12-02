@@ -53,6 +53,7 @@ function lisxdigit(const c: Integer): Boolean;
 ** this 'ltolower' only works for alphabetic characters
 *)
 //#define ltolower(c)     ((c) | ('A' ^ 'a'))
+function ltolower(const c: integer): integer;
 function ltolower(const c: char): char;
 
 
@@ -200,10 +201,16 @@ begin
   Result := (luai_ctype_[(c)+1] and MASK_XDIGITBIT) <> 0;
 end;
 
-//#define ltolower(c)     ((c) | ('A' ^ 'a'))
-function ltolower(const c: char): char;
 const
   xorA = ord('A') xor ord('a');
+
+function ltolower(const c: integer): integer;
+begin
+  Result := c or xorA;
+end;
+
+//#define ltolower(c)     ((c) | ('A' ^ 'a'))
+function ltolower(const c: char): char;
 begin
   Result := Chr(ord(c) or xorA);
 end;

@@ -53,7 +53,6 @@ function luaF_getlocalname(const func: PProto; local_number: Integer; const pc: 
 implementation
 
 uses
-  fp_lua,
   lgc, lmem, lobject, lstate;
 
 //#define sizeCclosure(n)       (cast(int, sizeof(CClosure)) + \

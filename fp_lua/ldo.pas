@@ -8,7 +8,14 @@ unit ldo;
 interface
 
 uses
-  fplua_types, fplua_common, lzio;
+  SysUtils, fplua_types, fplua_common, lzio;
+
+type
+  ELuaError = class(Exception);
+
+const
+  lerr_FormatArgMissing = 'Missing argument in format "%s"';
+  lerr_FromatArgType = 'Wrong argument type in format "%s" at index %d';
 
 (*
 ** Macro to check stack size and grow stack if needed.  Parameters
@@ -81,8 +88,8 @@ function lua_isyieldable(const L: Plua_State): lu_int;
 implementation
 
 uses
-  SysUtils, fp_lua, fplua_lp_common,
-  lapi, ldebug, lfunc, lgc, lmem, lobject, lopcodes, lparser, lstate, lstring, ltable, ltm, lundump, lvm;
+  fp_lua, fplua_lp_common,
+  lapi, ldebug, lfunc, lgc, lmem, lobject, lopcodes, lparser, lstate, lstring, ltm, lundump, lvm;
 
 
 //#define errorstatus(s)  ((s) > LUA_YIELD)
@@ -100,13 +107,11 @@ end;
 ** While FPC have longjmp/setjmp Delphi does not, so
 ** FP-Lua will always use exceptions
 *)
-type
-  ELuaException = class(Exception);
 
 //#define LUAI_THROW(L,c)         throw(c)
 procedure LUAI_THROW(const L; const c: Plua_longjmp);
 begin
-  raise ELuaException.CreateFmt('fp-lua error #%d',[c^.status]) at
+  raise ELuaError.CreateFmt('fp-lua error #%d',[c^.status]) at
   {$IFDEF FPC}
   get_caller_addr(get_frame);
   {$else Delphi}

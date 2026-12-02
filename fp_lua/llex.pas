@@ -103,7 +103,7 @@ begin
     TK_NAME, TK_STRING,
     TK_FLT, TK_INT: begin
       save(ls, 0);
-      Result := luaO_pushfstring(ls^.L, '''%s''', [luaZ_buffer(ls^.buff)]);
+      Result := luaO_pushfstring(ls^.L, '"%s"', [luaZ_buffer(ls^.buff)]);
     end;
     else
       Result := luaX_token2str(ls, token);
@@ -694,7 +694,7 @@ begin
   if (token < FIRST_RESERVED) then  //* single-byte symbols? */
   begin
     lua_assert(token = cast_uchar(token));
-    Result := luaO_pushfstring(ls^.L, '''%s''', [chr(token)]);
+    Result := luaO_pushfstring(ls^.L, '''%c''', [chr(token)]);
   end
   else
   begin

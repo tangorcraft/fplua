@@ -187,10 +187,10 @@ function l_floor(const x: Double): Double; overload;
 function l_floor(const x: Extended): Extended; overload;
 {$endif SUPPORT_EXTENDED}
 
-function lua_str2number(const s: PChar; p: PPChar): ValReal;
-// TODO: lua_strx2number lua_number2strx
+function lua_str2number(s: PChar; const p: PPChar): ValReal;
 
-function lua_number2str(var s: PChar; const sz: SizeUInt; const n: LUAI_UACNUMBER): SizeUInt;
+
+function lua_number2str(const s: PChar; const sz: SizeUInt; const n: LUAI_UACNUMBER): SizeUInt;
 
 (*
 @@ LUA_INTEGER is the integer type used by Lua.
@@ -229,7 +229,7 @@ const
 
   LUA_INTEGER_FMT = '%d';
 
-function lua_integer2str(var s: PChar; const sz: SizeUInt; const n: LUAI_UACINT): SizeUInt;
+function lua_integer2str(const s: PChar; const sz: SizeUInt; const n: LUAI_UACINT): SizeUInt;
 
 (*
 @@ l_sprintf is equivalent to 'snprintf' or 'sprintf' in C89.
@@ -240,8 +240,8 @@ function lua_integer2str(var s: PChar; const sz: SizeUInt; const n: LUAI_UACINT)
 //#else
 //#define l_sprintf(s,sz,f,i)	((void)(sz), sprintf(s,f,i))
 //#endif
-function l_sprintf(var s: PChar; const sz: SizeUInt; const f: PChar; const args: array of const): SizeUInt;
-function fpl_sprintf(var s: PChar; const sz: SizeUInt; const f: String; const args: array of const): SizeUInt;
+function l_sprintf(const s: PChar; const sz: SizeUInt; const f: PChar; const args: array of const): SizeUInt;
+function fpl_sprintf(const s: PChar; const sz: SizeUInt; const f: String; const args: array of const): SizeUInt;
 
 (*
 @@ lua_numbertointeger converts a float number to an integer, or
@@ -265,7 +265,7 @@ function lua_numbertointeger(const n: FPLUA_NUMBER; out p: FPLUA_INTEGER): Boole
 @@ lua_pointer2str converts a pointer to a readable string in a
 ** non-specified way.
 *)
-function lua_integer2str(var buff: PChar; const sz: SizeUInt; const p: Pointer): SizeUInt;
+function lua_pointer2str(const buff: PChar; const sz: SizeUInt; const p: Pointer): SizeUInt;
 
 (*
 @@ LUA_KCONTEXT is the type of the context ('ctx') for continuation
@@ -287,7 +287,8 @@ type
 #define lua_getlocaledecpoint()         (localeconv()->decimal_point[0])
 #endif
 }
-
+function lua_getlocaledecpoint(): Char; overload;
+function lua_getlocaledecpoint(): Integer; overload;
 
 (*
 ** {==================================================================
@@ -668,7 +669,7 @@ operator :=(B: Boolean): lu_int; inline;
 implementation
 
 uses
-  SysUtils;
+  SysUtils, lctype;
 
 function l_floor(const x: Single): Single;
 begin
@@ -687,35 +688,34 @@ begin
 end;
 {$endif SUPPORT_EXTENDED}
 
-function lua_str2number(const s: PChar; p: PPChar): ValReal;
+function lua_str2number(s: PChar; const p: PPChar): ValReal;
 const
   NUMBER_MAX_LEN = 200;
 var
-  c: PChar;
   i, E: Integer;
   ps: String;
 begin
-  c := s;
-  if p <> nil then
-    p^ := c
-  else
-    p := @c;
+  while lisspace(ord(s^)) do inc(s); // skip spaces
   i := 0;
   ps := '';
-  while (c[i] <> #0) and (i < NUMBER_MAX_LEN) do
+  while (s[i] <> #0) and (i < NUMBER_MAX_LEN) do
     inc(i);
   SetLength(ps, i);
-  move(c^, ps[1], i);
+  move(s^, ps[1], i);
   Val(ps, Result, E);
   if E = 0 then
-    p^ := c + i
+  begin
+    if p <> nil then p^ := s + i;
+  end
   else if E > 1 then // error in reading number, but not at first char
   begin
     i := E - 1;
     SetLength(ps, i); // discard error chars and retry
     Val(ps, Result, i);
     if E = 0 then
-      p^ := c + i
+    begin
+      if p <> nil then p^ := s + i;
+    end
     else
       Result := 0;
   end
@@ -725,19 +725,19 @@ end;
 
 //#define lua_number2str(s,sz,n)  \
 //        l_sprintf((s), sz, LUA_NUMBER_FMT, (LUAI_UACNUMBER)(n))
-function lua_number2str(var s: PChar; const sz: SizeUInt; const n: LUAI_UACNUMBER): SizeUInt;
+function lua_number2str(const s: PChar; const sz: SizeUInt; const n: LUAI_UACNUMBER): SizeUInt;
 begin
   Result := fpl_sprintf(s, sz, LUA_NUMBER_FMT, [n]);
 end;
 
 //#define lua_integer2str(s,sz,n)  \
 //        l_sprintf((s), sz, LUA_INTEGER_FMT, (LUAI_UACINT)(n))
-function lua_integer2str(var s: PChar; const sz: SizeUInt; const n: LUAI_UACINT): SizeUInt;
+function lua_integer2str(const s: PChar; const sz: SizeUInt; const n: LUAI_UACINT): SizeUInt;
 begin
   Result := fpl_sprintf(s, sz, LUA_INTEGER_FMT, [n]);
 end;
 
-function l_sprintf(var s: PChar; const sz: SizeUInt; const f: PChar;
+function l_sprintf(const s: PChar; const sz: SizeUInt; const f: PChar;
   const args: array of const): SizeUInt;
 Var
   FS : String;
@@ -751,7 +751,7 @@ begin
   s[Result] := #0;
 end;
 
-function fpl_sprintf(var s: PChar; const sz: SizeUInt; const f: String;
+function fpl_sprintf(const s: PChar; const sz: SizeUInt; const f: String;
   const args: array of const): SizeUInt;
 Var
   FS : String;
@@ -778,9 +778,19 @@ begin
 end;
 
 //#define lua_pointer2str(buff,sz,p)      l_sprintf(buff,sz,"%p",p)
-function lua_integer2str(var buff: PChar; const sz: SizeUInt; const p: Pointer): SizeUInt;
+function lua_pointer2str(const buff: PChar; const sz: SizeUInt; const p: Pointer): SizeUInt;
 begin
-  Result := l_sprintf(buff,sz,'%p',[p]);
+  Result := fpl_sprintf(buff,sz,'%p',[p]);
+end;
+
+function lua_getlocaledecpoint(): Char;
+begin
+  Result := DefaultFormatSettings.DecimalSeparator;
+end;
+
+function lua_getlocaledecpoint(): Integer;
+begin
+  Result := ord(DefaultFormatSettings.DecimalSeparator);
 end;
 
 //#define lua_upvalueindex(i)   (LUA_REGISTRYINDEX - (i))

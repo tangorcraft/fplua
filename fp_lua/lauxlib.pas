@@ -537,7 +537,7 @@ begin
     case (lua_type(L, idx)) of
       LUA_TNUMBER: begin
         if (lua_isinteger(L, idx)) then
-          lua_pushfstring(L, '%d', [LUAI_UACINT(lua_tointeger(L, idx))])
+          lua_pushfstring(L, '%I', [LUAI_UACINT(lua_tointeger(L, idx))])
         else
           lua_pushfstring(L, '%f', [LUAI_UACNUMBER(lua_tonumber(L, idx))]);
       end;

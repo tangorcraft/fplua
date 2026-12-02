@@ -327,22 +327,242 @@ LUAI_FUNC const char *luaO_pushvfstring (lua_State *L, const char *fmt,
 LUAI_FUNC const char *luaO_pushfstring (lua_State *L, const char *fmt, ...);
 LUAI_FUNC void luaO_chunkid (char *out, const char *source, size_t len);
 }
-function luaO_int2fb(const x: Cardinal): Integer;
+function luaO_int2fb(x: Cardinal): Integer;
 function luaO_fb2int(const x: Integer): Integer;
-function luaO_utf8esc(const buff: PChar; const x: Cardinal): Integer;
-function luaO_ceillog2(const x: Cardinal): Integer;
+function luaO_utf8esc(const buff: PChar; x: Cardinal): Integer;
+function luaO_ceillog2(x: Cardinal): Integer;
 procedure luaO_arith(const L: Plua_State; const op: Integer; const p1, p2, res: PTValue);
 function luaO_str2num(const s: PChar; const o: PTValue): SizeUInt;
-function luaO_hexavalue(const c: Integer): Integer;
+function luaO_hexavalue(const c: Integer): Integer; overload;
+function luaO_hexavalue(const c: Char): Integer; overload;
 procedure luaO_tostring(const L: Plua_State; const obj: StkId);
-function luaO_pushvfstring(const L: Plua_State; const fmt: PChar; argp: array of const): PChar;
+function luaO_pushvfstring(const L: Plua_State; fmt: PChar; argp: array of const): PChar;
 function luaO_pushfstring(const L: Plua_State; const fmt: PChar; argp: array of const): PChar;
-procedure luaO_chunkid(const out_: PChar; const source: PChar; const len: SizeUInt);
+procedure luaO_chunkid(out_: PChar; const source: PChar; bufflen: SizeUInt);
 
 implementation
 
 uses
-  lstate, lgc;
+  Math, SysUtils, fp_lua, fplua_sysutils,
+  lctype, ldebug, ldo, lgc, lstate, lstring, ltm, lvm;
+
+//static int isneg (const char **s)
+function isneg(var s: PChar): Boolean;
+begin
+  if (s^ = '-') then
+  begin
+    inc(s);
+    Result := True;
+  end
+  else if (s^ = '+') then inc(s);
+  Result := False;
+end;
+
+
+
+(*
+** {==================================================================
+** Lua's implementation for 'lua_strx2number'
+** ===================================================================
+*)
+
+(* maximum number of significant digits to read (to avoid overflows
+   even with single floats) *)
+const
+  MAXSIGDIG = 30;
+
+(*
+** convert an hexadecimal numeric string to a number, following
+** C99 specification for 'strtod'
+*)
+//static lua_Number lua_strx2number (const char *s, char **endptr)
+function lua_strx2number(s: PChar; out endptr: PChar): lua_Number;
+var
+  dot: Char;
+  sigdig, nosigdig, e, exp1: Integer;
+  neg, neg1, hasdot: Boolean;
+begin
+  dot := lua_getlocaledecpoint();
+  Result := 0.0;  //* result (accumulator) */
+  sigdig := 0;  //* number of significant digits */
+  nosigdig := 0;  //* number of non-significant digits */
+  e := 0;  //* exponent correction */
+  //int neg;  //* 1 if number is negative */
+  hasdot := False;  //* true after seen a dot */
+  endptr := s;  //* nothing is valid yet */
+  while (lisspace(ord(s^))) do inc(s);  //* skip initial spaces */
+  neg := isneg(s);  //* check signal */
+  if not ((s[0] = '0') and ( (s[1] = 'x') or (s[1] = 'X') )) then //* check '0x' */
+    Exit(0.0);  //* invalid format (no '0x') */
+  s := s + 2; //* skip '0x' and read numeral */
+  while (true) do
+  begin
+    if (s^ = dot) then
+    begin
+      if (hasdot) then break  //* second dot? stop loop */
+      else hasdot := True;
+    end
+    else if (lisxdigit(ord(s^))) then
+    begin
+      if (sigdig = 0) and (s^ = '0') then //* non-significant digit (zero)? */
+        inc(nosigdig)
+      else
+      begin
+        inc(sigdig);
+        if (sigdig <= MAXSIGDIG) then //* can read it without overflow? */
+          Result := (Result * 16.0) + luaO_hexavalue(ord(s^))
+        else inc(e); //* too many digits; ignore, but still count for exponent */
+      end;
+      if (hasdot) then dec(e);  //* decimal digit? correct exponent */
+    end
+    else break;  //* neither a dot nor a digit */
+    inc(s);
+  end;
+  if (nosigdig + sigdig) = 0 then  //* no digits? */
+    exit(0.0);  //* invalid format */
+  endptr := s;  //* valid up to here */
+  e := e * 4;  //* each digit multiplies/divides value by 2^4 */
+  if (s^ = 'p') or (s^ = 'P') then  //* exponent part? */
+  begin
+    exp1 := 0;  //* exponent value */
+    //int neg1;  //* exponent signal */
+    inc(s);  //* skip 'p' */
+    neg1 := isneg(s);  //* signal */
+    if (not lisdigit(ord(s^))) then
+      Exit(0.0);  //* invalid; must have at least one digit */
+    while (lisdigit(ord(s^))) do //* read exponent */
+    begin
+      exp1 := exp1 * 10 + (ord(s^) - ord('0'));
+      inc(s);
+    end;
+    if (neg1) then exp1 := -exp1;
+    e := e + exp1;
+    endptr := s;  //* valid up to here */
+  end;
+  if (neg) then Result := -Result;
+  Result := Ldexp(Result, e);
+end;
+
+(* ======================================================= *)
+
+
+(* maximum length of a numeral *)
+//#if !defined (L_MAXLENNUM)
+const
+  L_MAXLENNUM = 200;
+//#endif
+
+//static const char *l_str2dloc (const char *s, lua_Number *result, int mode)
+function l_str2dloc(const s: PChar; out res: lua_Number; const mode: Char): PChar;
+var
+  endptr: PChar;
+begin
+  if mode = 'x' then
+    res := lua_strx2number(s, endptr)  //* try to convert */
+  else
+    res := lua_str2number(s, @endptr);
+  if (endptr = s) then Exit(Nil);  //* nothing recognized? */
+  while (lisspace(ord(endptr^))) do inc(endptr);  //* skip trailing spaces */
+  if (endptr^ = #0) then //* OK if no trailing characters */
+    Result := endptr
+  else
+    Result := nil;
+end;
+
+
+(*
+** Convert string 's' to a Lua number (put in 'result'). Return NULL
+** on fail or the address of the ending '\0' on success.
+** 'pmode' points to (and 'mode' contains) special things in the string:
+** - 'x'/'X' means an hexadecimal numeral
+** - 'n'/'N' means 'inf' or 'nan' (which should be rejected)
+** - '.' just optimizes the search for the common case (nothing special)
+** This function accepts both the current locale or a dot as the radix
+** mark. If the conversion fails, it may mean number has a dot but
+** locale accepts something else. In that case, the code copies 's'
+** to a buffer (because 's' is read-only), changes the dot to the
+** current locale radix mark, and tries to convert again.
+*)
+//static const char *l_str2d (const char *s, lua_Number *result)
+function l_str2d(const s: PChar; out rslt: lua_Number): PChar;
+var
+  endptr, pmode, pdot, buff: PChar;
+  mode: Char;
+  buff_: array[0..L_MAXLENNUM] of Char;
+begin
+  buff := @buff_[0];
+  pmode := strpbrk(s, '.xXnN');
+  if pmode <> nil then
+    mode := ltolower(pmode^)
+  else
+    mode := #0;
+  if (mode = 'n') then //* reject 'inf' and 'nan' */
+    Exit(nil);
+  endptr := l_str2dloc(s, rslt, mode);  //* try to convert */
+  if (endptr = Nil) then  //* failed? may be a different locale */
+  begin
+    pdot := strscan(s, '.');
+    if (strlen(s) > L_MAXLENNUM) or (pdot = Nil) then
+      Exit(Nil);  //* string too long or no dot; fail */
+    strcopy(buff, s);  //* copy string to buffer */
+    buff[pdot - s] := lua_getlocaledecpoint();  //* correct decimal point */
+    endptr := l_str2dloc(buff, rslt, mode);  //* try again */
+    if (endptr <> Nil) then
+      endptr := s + (endptr - buff);  //* make relative to 's' */
+  end;
+  Result := endptr;
+end;
+
+
+const
+  MAXBY10  : lua_Unsigned = LUA_MAXINTEGER div 10;
+  MAXLASTD : Integer      = LUA_MAXINTEGER mod 10;
+
+//static const char *l_str2int (const char *s, lua_Integer *result)
+function l_str2int(s: PChar; out rslt: lua_Integer): PChar;
+var
+  a: lua_Unsigned;
+  empty, neg: Boolean;
+  d: Integer;
+begin
+  a := 0;
+  empty := True;
+  while (lisspace(ord(s^))) do inc(s);  //* skip initial spaces */
+  neg := isneg(s);
+  if (s[0] = '0') and
+      ((s[1] = 'x') or (s[1] = 'X')) then  //* hex? */
+  begin
+    s := s + 2;  //* skip '0x' */
+    while (lisxdigit(ord(s^))) do
+    begin
+      a := a * 16 + luaO_hexavalue(s^);
+      empty := False;
+      inc(s);
+    end
+  end
+  else   //* decimal */
+  begin
+    while (lisdigit(ord(s^))) do
+    begin
+      d := ord(s^) - ord('0');
+      if (a >= MAXBY10) and ( (a > MAXBY10) or (d > (MAXLASTD + ord(neg))) ) then //* overflow? */
+        Exit(Nil);  //* do not accept it (as integer) */
+      a := a * 10 + d;
+      empty := False;
+      inc(s);
+    end;
+  end;
+  while (lisspace(ord(s^))) do inc(s);  //* skip trailing spaces */
+  if empty or (s^ <> #0) then Exit(Nil)  //* something wrong in the numeral */
+  else
+  begin
+    if (neg) then
+      rslt := 0 - a
+    else rslt := a;
+    Result := s;
+  end;
+end;
+
 
 //#define ctb(t)                  ((t) | BIT_ISCOLLECTABLE)
 function ctb(const t: Integer): Integer;
@@ -939,59 +1159,461 @@ begin
   Result := 1 shl t.lsizenode;
 end;
 
-function luaO_int2fb(const x: Cardinal): Integer;
+(*
+** converts an integer to a "floating point byte", represented as
+** (eeeeexxx), where the real value is (1xxx) * 2^(eeeee - 1) if
+** eeeee != 0 and (xxx) otherwise.
+*)
+function luaO_int2fb(x: Cardinal): Integer;
+var
+  e: Integer;
 begin
-
+  e := 0;  //* exponent */
+  if (x < 8) then Exit(x);
+  while (x >= (8 shl 4)) do  //* coarse steps */
+  begin
+    x := (x + $0f) shr 4;  //* x = ceil(x / 16) */
+    e := e + 4;
+  end;
+  while (x >= (8 shl 1)) do  //* fine steps */
+  begin
+    x := (x + 1) shr 1;  //* x = ceil(x / 2) */
+    inc(e);
+  end;
+  Result := ((e+1) shl 3) or (cast_int(x) - 8);
 end;
 
+(* converts back *)
 function luaO_fb2int(const x: Integer): Integer;
 begin
-
+  if (x < 8) then
+    Result := x
+  else
+    Result := ((x and 7) + 8) shl ((x shr 3) - 1);
 end;
 
-function luaO_utf8esc(const buff: PChar; const x: Cardinal): Integer;
+function luaO_utf8esc(const buff: PChar; x: Cardinal): Integer;
+var
+  n: Integer;
+  mfb: Cardinal;
 begin
-
+   n := 1;  //* number of bytes put in buffer (backwards) */
+   lua_assert(x <= $10FFFF);
+   if (x < $80) then //* ascii? */
+     buff[UTF8BUFFSZ - 1] := chr(x)
+   else   //* need continuation bytes */
+   begin
+     mfb := $3f;  //* maximum that fits in first byte */
+     repeat  //* add continuation bytes */
+       buff[UTF8BUFFSZ - n] := chr($80 or (x and $3f));
+       inc(n);
+       x := x shr 6;  //* remove added bits */
+       mfb := mfb shr 1;  //* now there is one less bit available in first byte */
+     until (x <= mfb);  //* still needs continuation byte? */
+     buff[UTF8BUFFSZ - n] := chr((not mfb shl 1) or x);  //* add first byte */
+   end;
+   Result := n;
 end;
 
-function luaO_ceillog2(const x: Cardinal): Integer;
+(*
+** Computes ceil(log2(x))
+*)
+function luaO_ceillog2(x: Cardinal): Integer;
+const
+  log_2: array [Byte] of lu_byte = (  //* log_2[i] = ceil(log2(i - 1)) */
+  0,1,2,2,3,3,3,3,4,4,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,
+  6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,
+  7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,
+  7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,
+  8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,
+  8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,
+  8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,
+  8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8
+  );
+var
+  l: Integer;
 begin
-
+  l := 0;
+  dec(x);
+  while (x >= 256) do
+  begin
+    l := l + 8;
+    x := x shr 8;
+  end;
+  Result := l + log_2[x];
 end;
+
+//static lua_Integer intarith (lua_State *L, int op, lua_Integer v1,
+//                                                   lua_Integer v2)
+function intarith(const L: Plua_State; const op: Integer;
+  const v1, v2: lua_Integer): lua_Integer;
+begin
+  case (op) of
+    LUA_OPADD: Result := intop_add(v1, v2);
+    LUA_OPSUB: Result := intop_sub(v1, v2);
+    LUA_OPMUL: Result := intop_mul(v1, v2);
+    LUA_OPMOD: Result := luaV_mod(L, v1, v2);
+    LUA_OPIDIV: Result := luaV_div(L, v1, v2);
+    LUA_OPBAND: Result := intop_and(v1, v2);
+    LUA_OPBOR: Result := intop_or(v1, v2);
+    LUA_OPBXOR: Result := intop_xor(v1, v2);
+    LUA_OPSHL: Result := luaV_shiftl(v1, v2);
+    LUA_OPSHR: Result := luaV_shiftl(v1, -v2);
+    LUA_OPUNM: Result := intop_sub(0, v1);
+    LUA_OPBNOT: Result := intop_xor(not l_castS2U(0), v1);
+    else begin
+      lua_assert(0);
+      Result := 0;
+    end;
+  end;
+end;
+
+
+//static lua_Number numarith (lua_State *L, int op, lua_Number v1,
+//                                                  lua_Number v2)
+function numarith(const L: Plua_State; const op: Integer;
+  const v1, v2: lua_Number): lua_Number;
+begin
+  case (op) of
+    LUA_OPADD: Result := luai_numadd(L, v1, v2);
+    LUA_OPSUB: Result := luai_numsub(L, v1, v2);
+    LUA_OPMUL: Result := luai_nummul(L, v1, v2);
+    LUA_OPDIV: Result := luai_numdiv(L, v1, v2);
+    LUA_OPPOW: Result := luai_numpow(L, v1, v2);
+    LUA_OPIDIV: Result := luai_numidiv(L, v1, v2);
+    LUA_OPUNM: Result := luai_numunm(L, v1);
+    LUA_OPMOD: begin
+      luai_nummod(L, v1, v2, Result);
+    end;
+    else begin
+      lua_assert(0);
+      Result := 0;
+    end;
+  end;
+end;
+
 
 procedure luaO_arith(const L: Plua_State; const op: Integer; const p1, p2, res: PTValue);
+var
+  i1, i2: lua_Integer;
+  n1, n2: lua_Number;
 begin
-
+  case (op) of
+    LUA_OPBAND, LUA_OPBOR, LUA_OPBXOR,
+    LUA_OPSHL, LUA_OPSHR,
+    LUA_OPBNOT: begin  //* operate only on integers */
+      if (tointeger(p1, @i1) and tointeger(p2, @i2)) then
+      begin
+        setivalue(res, intarith(L, op, i1, i2));
+        Exit;
+      end;
+    end;
+    LUA_OPDIV, LUA_OPPOW: begin  //* operate only on floats */
+      if (tonumber(p1, @n1) and tonumber(p2, @n2)) then
+      begin
+        setfltvalue(res, numarith(L, op, n1, n2));
+        Exit;
+      end;
+    end;
+    else begin  //* other operations */
+      if (ttisinteger(p1) and ttisinteger(p2)) then
+      begin
+        setivalue(res, intarith(L, op, ivalue(p1), ivalue(p2)));
+        Exit;
+      end
+      else if (tonumber(p1, @n1) and tonumber(p2, @n2)) then
+      begin
+        setfltvalue(res, numarith(L, op, n1, n2));
+        Exit;
+      end;
+    end;
+  end;
+  //* could not perform raw operation; try metamethod */
+  lua_assert(L <> Nil);  //* should not fail when folding (compile time) */
+  luaT_trybinTM(L, p1, p2, res, TMS((op - LUA_OPADD) + ord(TM_ADD)));
 end;
 
 function luaO_str2num(const s: PChar; const o: PTValue): SizeUInt;
+var
+  i: lua_Integer;
+  n: lua_Number;
+  e: PChar;
 begin
-
+  e := l_str2int(s, i);
+  if (e <> Nil) then  //* try as an integer */
+    setivalue(o, i)
+  else
+  begin
+    e := l_str2d(s, n);
+    if (e <> Nil) then  //* else try as a float */
+      setfltvalue(o, n)
+    else
+      Exit(0);  //* conversion failed */
+  end;
+  Result := (e - s) + 1;  //* success; return string size */
 end;
 
 function luaO_hexavalue(const c: Integer): Integer;
 begin
-
+  if (lisdigit(c)) then Result := c - ord('0')
+  else Result := (ltolower(c) - ord('a')) + 10;
 end;
 
+(* maximum length of the conversion of a number to a string *)
+const
+  MAXNUMBER2STR = 50;
+
+function luaO_hexavalue(const c: Char): Integer;
+begin
+  Result := luaO_hexavalue(ord(c));
+end;
+
+(*
+** Convert a number object to a string
+*)
 procedure luaO_tostring(const L: Plua_State; const obj: StkId);
+var
+  buff: array [0..MAXNUMBER2STR-1] of char;
+  len: SizeUInt;
 begin
-
+  lua_assert(ttisnumber(obj));
+  if (ttisinteger(obj)) then
+    len := lua_integer2str(@buff[0], sizeof(buff), ivalue(obj))
+  else
+  begin
+    len := lua_number2str(buff, sizeof(buff), fltvalue(obj));
+{$ifndef LUA_COMPAT_FLOATSTRING}
+    if (buff[strspn(buff, '-0123456789')] = #0) then  //* looks like an int? */
+    begin
+      buff[len] := lua_getlocaledecpoint();
+      inc(len);
+      buff[len] := '0';  //* adds '.0' to result */
+      inc(len);
+    end;
+{$endif}
+  end;
+  setsvalue2s(L, obj, luaS_newlstr(L, buff, len));
 end;
 
-function luaO_pushvfstring(const L: Plua_State; const fmt: PChar; argp: array of const): PChar;
+//static void pushstr (lua_State *L, const char *str, size_t l)
+procedure pushstr(const L: Plua_State; const str: PChar; const len: SizeUInt);
 begin
+  setsvalue2s(L, L^.top, luaS_newlstr(L, str, len));
+  luaD_inctop(L);
+end;
 
+
+(*
+** this function handles only '%d', '%c', '%f', '%p', and '%s'
+   conventional formats, plus Lua-specific '%I' and '%U'
+*)
+function luaO_pushvfstring(const L: Plua_State; fmt: PChar; argp: array of const): PChar;
+label top2str;
+var
+  n, arg_i: Integer;
+  e, s: PChar;
+
+  procedure arg_advance();
+  begin
+    inc(arg_i);
+    if arg_i > high(argp) then // already past last argument?
+      // raise error directly here, since this should never happen (behavior undefined in C)
+      // luaG_runerror and the like use this function to format error message
+      // so using it can potentially create infinite recursion
+      raise ELuaError.CreateFmt(lerr_FormatArgMissing,[fmt]);
+  end;
+
+  procedure int_as_char();
+  var
+    buff: Byte;
+  begin
+    arg_advance();
+    case argp[arg_i].VType of
+      vtInteger: buff := argp[arg_i].VInteger;
+      vtInt64: buff := argp[arg_i].VInt64^;
+      vtQWord: buff := argp[arg_i].VQWord^;
+      vtChar: buff := ord(argp[arg_i].VChar);
+      else raise ELuaError.CreateFmt(lerr_FromatArgType,[fmt, arg_i]);
+    end;
+    if (lisprint(buff)) then
+      pushstr(L, @buff, 1)
+    else  //* non-printable character; print its code */
+      luaO_pushfstring(L, '<\%d>', [cast_uchar(buff)]);
+  end;
+
+  procedure to_pointer();
+  const
+    ptr_buff_size__ = 4*sizeof(Pointer) + 8; //* should be enough space for a '%p' */
+  var
+    buff: array[0..ptr_buff_size__-1] of char;
+    p: Pointer;
+    len: Integer;
+  begin
+    arg_advance();
+    case argp[arg_i].VType of
+      vtPChar: p := argp[arg_i].VPChar;
+      vtPointer: p := argp[arg_i].VPointer;
+      vtPWideChar: p := argp[arg_i].VPWideChar;
+      else raise ELuaError.CreateFmt(lerr_FromatArgType,[fmt, arg_i]);
+    end;
+    len := lua_pointer2str(@buff[0], sizeof(buff), p);
+    pushstr(L, buff, len);
+  end;
+
+  procedure int_as_utf8();
+  var
+    v: Cardinal;
+    buff: array[0..UTF8BUFFSZ-1] of char;
+    len: Integer;
+  begin
+    arg_advance();
+    case argp[arg_i].VType of
+      vtInteger: v := Cardinal(argp[arg_i].VInteger);
+      vtInt64: v := Cardinal(argp[arg_i].VInt64^);
+      vtQWord: v := argp[arg_i].VQWord^;
+      vtChar: v := ord(argp[arg_i].VChar);
+      else raise ELuaError.CreateFmt(lerr_FromatArgType,[fmt, arg_i]);
+    end;
+    len := luaO_utf8esc(buff, v);
+    pushstr(L, @buff[UTF8BUFFSZ - len], len);
+  end;
+
+begin
+  n := 0;
+  arg_i := -1; // next call to arg_advance() will set it to 0 (first argument)
+  while true do
+  begin
+    e := strscan(fmt, '%');
+    if (e = Nil) then Break;
+    pushstr(L, fmt, e - fmt);
+    case e[1] of
+      's': begin  //* zero-terminated string */
+        arg_advance();
+        s := argp[arg_i].VPChar;
+        if (s = Nil) then s := '(null)';
+        pushstr(L, s, strlen(s));
+      end;
+      'c': begin  //* an 'int' as a character */
+        int_as_char();
+      end;
+      'd',
+      'I': begin  //* an 'int' */
+        arg_advance();
+        case argp[arg_i].VType of
+          vtInteger: setivalue(L^.top, argp[arg_i].VInteger);
+          vtInt64: setivalue(L^.top, argp[arg_i].VInt64^);
+          vtQWord: setivalue(L^.top, argp[arg_i].VQWord^);
+          vtChar: setivalue(L^.top, ord(argp[arg_i].VChar));
+          else raise ELuaError.CreateFmt(lerr_FromatArgType,[fmt, arg_i]);
+        end;
+        goto top2str;
+      end;
+      (* // same as 'd'
+      'I': begin  //* a 'lua_Integer' */
+        setivalue(L^.top, cast(lua_Integer, va_arg(argp, l_uacInt)));
+        goto top2str;
+      end;
+      *)
+      'f': begin  //* a 'lua_Number' */
+        arg_advance();
+        case argp[arg_i].VType of
+          vtInteger: setfltvalue(L^.top, argp[arg_i].VInteger);
+          vtInt64: setfltvalue(L^.top, argp[arg_i].VInt64^);
+          vtQWord: setfltvalue(L^.top, argp[arg_i].VQWord^);
+          vtChar: setfltvalue(L^.top, ord(argp[arg_i].VChar));
+          vtExtended: setfltvalue(L^.top, argp[arg_i].VExtended^);
+          vtCurrency: setfltvalue(L^.top, argp[arg_i].VCurrency^);
+          else raise ELuaError.CreateFmt(lerr_FromatArgType,[fmt, arg_i]);
+        end;
+      top2str:  //* convert the top element to a string */
+        luaD_inctop(L);
+        luaO_tostring(L, L^.top - 1);
+      end;
+      'p': begin  //* a pointer */
+        to_pointer();
+      end;
+      'U': begin  //* an 'int' as a UTF-8 sequence */
+        int_as_utf8();
+      end;
+      '%': begin
+        pushstr(L, '%', 1);
+      end;
+      else begin
+        luaG_runerror(L, 'invalid option "%%%c" to "lua_pushfstring"', [e[1]]);
+      end;
+    end;
+    n := n + 2;
+    fmt := e + 2;
+  end;
+  luaD_checkstack(L, 1);
+  pushstr(L, fmt, strlen(fmt));
+  if (n > 0) then luaV_concat(L, n + 1);
+  Result := svalue(L^.top - 1);
 end;
 
 function luaO_pushfstring(const L: Plua_State; const fmt: PChar; argp: array of const): PChar;
 begin
-
+  Result := luaO_pushvfstring(L, fmt, argp);
 end;
 
-procedure luaO_chunkid(const out_: PChar; const source: PChar; const len: SizeUInt);
-begin
+(* number of chars of a literal string without the ending \0 *)
+//#define LL(x) (sizeof(x)/sizeof(char) - 1)
 
+const
+  RETS = '...';
+  PRE  = '[string "';
+  POS  = '"]';
+
+//#define addstr(a,b,l) ( memcpy(a,b,(l) * sizeof(char)), a += (l) )
+procedure addstr(var a: pchar; const b: PChar; const l: SizeUInt);
+begin
+  memcpy(a,b,l * sizeof(char));
+  a := a + l;
+end;
+
+procedure luaO_chunkid(out_: PChar; const source: PChar; bufflen: SizeUInt);
+var
+  len: SizeUInt;
+  nl: PChar;
+begin
+  len := strlen(source);
+  if (source^ = '=') then  //* 'literal' source */
+  begin
+    if (len <= bufflen) then //* small enough? */
+      memcpy(out_, source + 1, len * sizeof(char))
+    else   //* truncate it */
+    begin
+      addstr(out_, source + 1, bufflen - 1);
+      out_^ := #0;
+    end;
+  end
+  else if (source^ = '@') then  //* file name */
+  begin
+    if (len <= bufflen) then //* small enough? */
+      memcpy(out_, source + 1, len * sizeof(char))
+    else   //* add '...' before rest of name */
+    begin
+      addstr(out_, RETS, Length(RETS));
+      bufflen := bufflen - Length(RETS);
+      memcpy(out_, source + 1 + len - bufflen, bufflen * sizeof(char));
+    end;
+  end
+  else   //* string; format as [string "source"] */
+  begin
+    nl := strscan(source, ESC_n);  //* find first new line (if any) */
+    addstr(out_, PRE, Length(PRE));  //* add prefix */
+    bufflen := bufflen - Length(PRE + RETS + POS) + 1;  //* save space for prefix+suffix+'\0' */
+    if (len < bufflen) and (nl = Nil) then  //* small one-line source? */
+      addstr(out_, source, len)  //* keep it */
+    else
+    begin
+      if (nl <> Nil) then len := nl - source;  //* stop at first newline */
+      if (len > bufflen) then len := bufflen;
+      addstr(out_, source, len);
+      addstr(out_, RETS, Length(RETS));
+    end;
+    memcpy(out_, PChar(POS), (Length(POS) + 1) * sizeof(char));
+  end;
 end;
 
 end.
