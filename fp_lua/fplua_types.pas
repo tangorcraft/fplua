@@ -28,7 +28,7 @@ type
   PTable = ^Table;
 
   PTString = ^TString;
-  PPTstring = ^PTString;
+  PPTString = ^PTString;
   PUdata = ^Udata;
   PUpvaldesc = ^Upvaldesc;
   PLocVar = ^LocVar;

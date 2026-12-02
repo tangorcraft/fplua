@@ -293,7 +293,7 @@ procedure setnodekey(const L: Plua_State; var key: TKey; const obj: PTValue);
 (*
 ** 'module' operation for hashing (size is always a power of 2)
 *)
-function lmod(const s, size: Integer): Integer;
+function lmod(const s, size: Cardinal): Cardinal;
 
 function twoto(const x: Integer): Integer;
 function sizenode(const t: Table): Integer;
@@ -1142,7 +1142,7 @@ end;
 
 //#define lmod(s,size) \
 //        (check_exp((size&(size-1))==0, (cast(int, (s) & ((size)-1)))))
-function lmod(const s, size: Integer): Integer;
+function lmod(const s, size: Cardinal): Cardinal;
 begin
   Result := check_exp((size and (size-1)) = 0, s and (size-1));
 end;
