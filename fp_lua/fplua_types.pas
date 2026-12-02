@@ -65,7 +65,7 @@ type
   ** Type for functions that read/write blocks when loading/dumping Lua chunks
   *)
   //typedef const char * (*lua_Reader) (lua_State *L, void *ud, size_t *sz);
-  lua_Reader = function (const L: Plua_State; const ud: Pointer; var sz: SizeUInt): PChar;
+  lua_Reader = function (const L: Plua_State; const ud: Pointer; out sz: SizeUInt): PChar;
 
   //typedef int (*lua_Writer) (lua_State *L, const void *p, size_t sz, void *ud);
   lua_Writer = function (const L: Plua_State; const p: Pointer; const sz: SizeUInt; const ud: Pointer): Integer;

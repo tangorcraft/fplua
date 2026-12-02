@@ -917,7 +917,7 @@ type
   PLoadF = ^LoadF;
 
 //static const char *getF (lua_State *L, void *ud, size_t *size)
-function getF(const L: Plua_State; const ud: Pointer; var size: SizeUInt): PChar;
+function getF(const L: Plua_State; const ud: Pointer; out size: SizeUInt): PChar;
 var
   lf: PLoadF;
 begin
@@ -1063,7 +1063,7 @@ type
   PLoadS = ^LoadS;
 
 //static const char *getS (lua_State *L, void *ud, size_t *size)
-function getS(const L: Plua_State; const ud: Pointer; var size: SizeUInt): PChar;
+function getS(const L: Plua_State; const ud: Pointer; out size: SizeUInt): PChar;
 var
   ls: PLoadS;
 begin

@@ -54,7 +54,7 @@ LUAI_FUNC void luaZ_init (lua_State *L, ZIO *z, lua_Reader reader,
 LUAI_FUNC size_t luaZ_read (ZIO* z, void *b, size_t n); /* read next n bytes */
 }
 procedure luaZ_init(const L: Plua_State; var z: Zio; const reader: lua_Reader; const data: Pointer);
-function luaZ_read(var z: Zio; const b: Pointer; const n: SizeUInt): SizeUInt;
+function luaZ_read(var z: Zio; b: Pointer; n: SizeUInt): SizeUInt;
 
 //* --------- Private Part ------------------ */
 
@@ -66,6 +66,7 @@ function luaZ_fill(var z: Zio): Integer;
 implementation
 
 uses
+  fp_lua, fplua_sysutils,
   lmem;
 
 //#define zgetc(z)  (((z)->n--)>0 ?  cast_uchar(*(z)->p++) : luaZ_fill(z))
@@ -141,17 +142,56 @@ end;
 procedure luaZ_init(const L: Plua_State; var z: Zio; const reader: lua_Reader;
   const data: Pointer);
 begin
-
+  z.L := L;
+  z.reader := reader;
+  z.data := data;
+  z.n := 0;
+  z.p := Nil;
 end;
 
-function luaZ_read(var z: Zio; const b: Pointer; const n: SizeUInt): SizeUInt;
+function luaZ_read(var z: Zio; b: Pointer; n: SizeUInt): SizeUInt;
+var
+  m: SizeUInt;
 begin
-
+  while (n <> 0) do
+  begin
+    if (z.n = 0) then //* no bytes in buffer? */
+    begin
+      if (luaZ_fill(z) = EOZ) then //* try to read more */
+        Exit(n)  //* no more input; return number of missing bytes */
+      else
+      begin
+        inc(z.n);  //* luaZ_fill consumed first byte; put it back */
+        dec(z.p);
+      end;
+    end;
+    if n <= z.n then
+    m := n else m := z.n;  //* min. between n and z->n */
+    memcpy(b, z.p, m);
+    z.n := z.n - m;
+    z.p := z.p + m;
+    b := PChar(b) + m;
+    n := n - m;
+  end;
+  Result := 0;
 end;
 
 function luaZ_fill(var z: Zio): Integer;
+var
+  size: SizeUInt;
+  L: Plua_State;
+  buff: PChar;
 begin
-
+  L := z.L;
+  lua_unlock(L);
+  buff := z.reader(L, z.data, size);
+  lua_lock(L);
+  if (buff = Nil) or (size = 0) then
+    Exit(EOZ);
+  z.n := size - 1;  //* discount char being returned */
+  z.p := buff;
+  Result := ord(z.p^);
+  inc(z.p);
 end;
 
 end.
