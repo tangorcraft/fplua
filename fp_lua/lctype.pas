@@ -7,8 +7,8 @@ unit lctype;
 
 interface
 
-//uses
-//  fplua_common;
+uses
+  Math;
 
 (*
 ** WARNING: the functions defined here do not necessarily correspond
@@ -102,6 +102,10 @@ const
   ESC_v = #$0b; ESC_vi = $0b;
 
   UCHAR_MAX = $FF;
+  INT_MIN = low(Integer);
+  INT_MAX = high(Integer);
+  HUGE_VAL = Math.Infinity;
+  CHAR_BIT = 8;
 
 implementation
 

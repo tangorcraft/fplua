@@ -252,7 +252,7 @@ function lua_gc(const L: Plua_State; const what: Integer; data: Integer): Intege
 function lua_error(const L: Plua_State): Integer;
 
 //LUA_API int   (lua_next) (lua_State *L, int idx);
-function lua_next(const L: Plua_State; const idx: Integer): Integer;
+function lua_next(const L: Plua_State; const idx: Integer): Boolean;
 
 //LUA_API void  (lua_concat) (lua_State *L, int n);
 //LUA_API void  (lua_len)    (lua_State *L, int idx);
@@ -1739,16 +1739,16 @@ begin
   Result := 0;  //* to avoid warnings */
 end;
 
-function lua_next(const L: Plua_State; const idx: Integer): Integer;
+function lua_next(const L: Plua_State; const idx: Integer): Boolean;
 var
   t: StkId;
-  more: Integer;
+  more: Boolean;
 begin
   lua_lock(L);
   t := index2addr(L, idx);
   api_check(L, ttistable(t), 'table expected');
   more := luaH_next(L, hvalue(t), L^.top - 1);
-  if (more <> 0) then
+  if (more) then
     api_incr_top(L)
   else  //* no more elements */
     L^.top := L^.top - 1;  //* remove key */

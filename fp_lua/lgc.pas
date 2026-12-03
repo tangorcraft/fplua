@@ -364,7 +364,7 @@ end;
 //#define gnodelast(h)	gnode(h, cast(size_t, sizenode(h)))
 function gnodelast(const h: PTable): PNode;
 begin
-  Result := gnode(h, sizenode(h^));
+  Result := gnode(h, sizenode(h));
 end;
 
 (*

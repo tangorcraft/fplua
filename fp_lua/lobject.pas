@@ -296,7 +296,7 @@ procedure setnodekey(const L: Plua_State; var key: TKey; const obj: PTValue);
 function lmod(const s, size: Cardinal): Cardinal;
 
 function twoto(const x: Integer): Integer;
-function sizenode(const t: Table): Integer;
+function sizenode(const t: PTable): Integer;
 
 (*
 ** (address of) a fixed nil value
@@ -1154,9 +1154,9 @@ begin
 end;
 
 //#define sizenode(t)     (twoto((t)->lsizenode))
-function sizenode(const t: Table): Integer;
+function sizenode(const t: PTable): Integer;
 begin
-  Result := 1 shl t.lsizenode;
+  Result := 1 shl t^.lsizenode;
 end;
 
 (*

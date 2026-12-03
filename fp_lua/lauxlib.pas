@@ -372,7 +372,7 @@ begin
   if (level = 0) or (not lua_istable(L, -1)) then
     Exit(0);  //* not found */
   lua_pushnil(L);  //* start 'next' loop */
-  while (lua_next(L, -2) <> 0) do   //* for each pair in table */
+  while (lua_next(L, -2)) do   //* for each pair in table */
   begin
     if (lua_type(L, -2) = LUA_TSTRING) then   //* ignore non-string keys */
     begin
