@@ -13,7 +13,7 @@ uses
 (*
 ** state manipulation
 *)
-{ TODO
+{
 LUA_API lua_State *(lua_newstate) (lua_Alloc f, void *ud);
 LUA_API void       (lua_close) (lua_State *L);
 LUA_API lua_State *(lua_newthread) (lua_State *L);
@@ -23,6 +23,7 @@ LUA_API lua_CFunction (lua_atpanic) (lua_State *L, lua_CFunction panicf);
 
 LUA_API const lua_Number *(lua_version) (lua_State *L);
 }
+
 function lua_newstate(const f: lua_Alloc; const ud: Pointer): Plua_State;
 procedure lua_close(const L: Plua_State);
 function lua_newthread(const L: Plua_State): Plua_State;
@@ -35,7 +36,7 @@ function lua_version(const L: Plua_State): Plua_Number;
 (*
 ** basic stack manipulation
 *)
-{ TODO
+{
 LUA_API int   (lua_absindex) (lua_State *L, int idx);
 LUA_API int   (lua_gettop) (lua_State *L);
 LUA_API void  (lua_settop) (lua_State *L, int idx);
@@ -46,6 +47,7 @@ LUA_API int   (lua_checkstack) (lua_State *L, int n);
 
 LUA_API void  (lua_xmove) (lua_State *from, lua_State *to, int n);
 }
+
 function lua_absindex(const L: Plua_State; const idx: Integer): Integer;
 function lua_gettop(const L: Plua_State): Integer;
 procedure lua_settop(const L: Plua_State; const idx: Integer);
@@ -59,7 +61,7 @@ procedure lua_xmove(const from, to_: Plua_State; const n: Integer);
 (*
 ** access functions (stack -> C)
 *)
-{ TODO
+{
 LUA_API int             (lua_isnumber) (lua_State *L, int idx);
 LUA_API int             (lua_isstring) (lua_State *L, int idx);
 LUA_API int             (lua_iscfunction) (lua_State *L, int idx);
@@ -78,6 +80,7 @@ LUA_API void           *(lua_touserdata) (lua_State *L, int idx);
 LUA_API lua_State      *(lua_tothread) (lua_State *L, int idx);
 LUA_API const void     *(lua_topointer) (lua_State *L, int idx);
 }
+
 function lua_isnumber(const L: Plua_State; const idx: Integer): lu_int;
 function lua_isstring(const L: Plua_State; const idx: Integer): lu_int;
 function lua_iscfunction(const L: Plua_State; const idx: Integer): lu_int;
@@ -99,21 +102,22 @@ function lua_topointer(const L: Plua_State; const idx: Integer): Pointer;
 (*
 ** Comparison and arithmetic functions
 *)
-// TODO
+
 //LUA_API void  (lua_arith) (lua_State *L, int op);
 procedure lua_arith(const L: Plua_State; const op: Integer);
 
-{ TODO
+{
 LUA_API int   (lua_rawequal) (lua_State *L, int idx1, int idx2);
 LUA_API int   (lua_compare) (lua_State *L, int idx1, int idx2, int op);
 }
+
 function lua_rawequal(const L: Plua_State; const idx1, idx2: Integer): lu_int;
 function lua_compare(const L: Plua_State; const idx1, idx2, op: Integer): lu_int;
 
 (*
 ** push functions (C -> stack)
 *)
-{ TODO
+{
 LUA_API void        (lua_pushnil) (lua_State *L);
 LUA_API void        (lua_pushnumber) (lua_State *L, lua_Number n);
 LUA_API void        (lua_pushinteger) (lua_State *L, lua_Integer n);
@@ -127,6 +131,7 @@ LUA_API void  (lua_pushboolean) (lua_State *L, int b);
 LUA_API void  (lua_pushlightuserdata) (lua_State *L, void *p);
 LUA_API int   (lua_pushthread) (lua_State *L);
 }
+
 procedure lua_pushnil(const L: Plua_State);
 procedure lua_pushnumber(const L: Plua_State; const n: lua_Number);
 procedure lua_pushinteger(const L: Plua_State; const n: lua_Integer);
@@ -142,7 +147,7 @@ function lua_pushthread(const L: Plua_State): Integer;
 (*
 ** get functions (Lua -> stack)
 *)
-{ TODO
+{
 LUA_API int (lua_getglobal) (lua_State *L, const char *name);
 LUA_API int (lua_gettable) (lua_State *L, int idx);
 LUA_API int (lua_getfield) (lua_State *L, int idx, const char *k);
@@ -156,6 +161,7 @@ LUA_API void *(lua_newuserdata) (lua_State *L, size_t sz);
 LUA_API int   (lua_getmetatable) (lua_State *L, int objindex);
 LUA_API int  (lua_getuservalue) (lua_State *L, int idx);
 }
+
 function lua_getglobal(const L: Plua_State; const name: PChar): Integer;
 function lua_gettable(const L: Plua_State; const idx: Integer): Integer;
 function lua_getfield(const L: Plua_State; const idx: Integer; const k: PChar): Integer;
@@ -172,7 +178,7 @@ function lua_getuservalue(const L: Plua_State; const idx: Integer): Integer;
 (*
 ** set functions (stack -> Lua)
 *)
-{ TODO
+{
 LUA_API void  (lua_setglobal) (lua_State *L, const char *name);
 LUA_API void  (lua_settable) (lua_State *L, int idx);
 LUA_API void  (lua_setfield) (lua_State *L, int idx, const char *k);
@@ -183,6 +189,7 @@ LUA_API void  (lua_rawsetp) (lua_State *L, int idx, const void *p);
 LUA_API int   (lua_setmetatable) (lua_State *L, int objindex);
 LUA_API void  (lua_setuservalue) (lua_State *L, int idx);
 }
+
 procedure lua_setglobal(const L: Plua_State; const name: PChar);
 procedure lua_settable(const L: Plua_State; const idx: Integer);
 procedure lua_setfield(const L: Plua_State; const idx: Integer; const k: PChar);
@@ -196,7 +203,7 @@ procedure lua_setuservalue(const L: Plua_State; const idx: Integer);
 (*
 ** 'load' and 'call' functions (load and run Lua code)
 *)
-// TODO
+
 //LUA_API void  (lua_callk) (lua_State *L, int nargs, int nresults,
 //                           lua_KContext ctx, lua_KFunction k);
 procedure lua_callk(const L: Plua_State; const nargs, nresults: Integer;
@@ -221,13 +228,14 @@ function lua_dump(const L: Plua_State; const writer: lua_Writer; const data: Poi
 (*
 ** coroutine functions
 *)
-{ TODO
+{
 LUA_API int  (lua_yieldk)     (lua_State *L, int nresults, lua_KContext ctx,
                                lua_KFunction k);
 LUA_API int  (lua_resume)     (lua_State *L, lua_State *from, int narg);
 LUA_API int  (lua_status)     (lua_State *L);
 LUA_API int (lua_isyieldable) (lua_State *L);
 }
+
 function lua_yieldk(const L: Plua_State; const nresults: Integer;
   const ctx: lua_KContext; const k: lua_KFunction): Integer;
 function lua_resume(const L, from: Plua_State; const narg: Integer): Integer;
@@ -240,14 +248,13 @@ function lua_yield0(const L: Plua_State; const n: Integer): Integer;
 (*
 ** garbage-collection function
 *)
-// TODO
 //LUA_API int (lua_gc) (lua_State *L, int what, int data);
 function lua_gc(const L: Plua_State; const what: Integer; data: Integer): Integer;
 
 (*
 ** miscellaneous functions
 *)
-// TODO
+
 //LUA_API int   (lua_error) (lua_State *L);
 function lua_error(const L: Plua_State): Integer;
 
@@ -272,7 +279,7 @@ procedure lua_setallocf(const L: Plua_State; const f:lua_Alloc; const ud: Pointe
 ** some useful macros
 ** ===============================================================
 *)
-// TODO
+
 function lua_getextraspace(const L: Plua_State): Pointer;
 
 function lua_tonumber(const L: Plua_State; const i: Integer): lua_Number;
@@ -394,7 +401,6 @@ procedure luai_userstateyield(const L: Plua_State; const n: Integer);
 function luai_numidiv(const L: Plua_State; const a, b: lua_Number): lua_Number;
 
 (* float division *)
-// TODO
 //#if !defined(luai_numdiv)
 //#define luai_numdiv(L,a,b)      ((a)/(b))
 //#endif
@@ -407,7 +413,6 @@ function luai_numdiv(const L: Plua_State; const a, b: lua_Number): lua_Number;
 ** ~= floor(a/b)'. That happens when the division has a non-integer
 ** negative result, which is equivalent to the test below.
 *)
-// TODO
 //#if !defined(luai_nummod)
 //#define luai_nummod(L,a,b,m)  \
   { (m) = l_mathop(fmod)(a,b); if ((m)*(b) < 0) (m) += (b); }
@@ -421,33 +426,37 @@ procedure luai_nummod(const L: Plua_State; const a, b: lua_Number; var m: lua_Nu
 function luai_numpow(const L: Plua_State; const a, b: lua_Number): lua_Number;
 
 (* the others are quite standard operations *)
-{#if !defined(luai_numadd)
-#define luai_numadd(L,a,b)      ((a)+(b))
-#define luai_numsub(L,a,b)      ((a)-(b))
-#define luai_nummul(L,a,b)      ((a)*(b))
-#define luai_numunm(L,a)        (-(a))
-#define luai_numeq(a,b)         ((a)==(b))
-#define luai_numlt(a,b)         ((a)<(b))
-#define luai_numle(a,b)         ((a)<=(b))
-#define luai_numisnan(a)        (!luai_numeq((a), (a)))
-#endif}
+//#if !defined(luai_numadd)
+
+//#define luai_numadd(L,a,b)      ((a)+(b))
 function luai_numadd(const L: Plua_State; const a, b: lua_Number): lua_Number;
+//#define luai_numsub(L,a,b)      ((a)-(b))
 function luai_numsub(const L: Plua_State; const a, b: lua_Number): lua_Number;
+//#define luai_nummul(L,a,b)      ((a)*(b))
 function luai_nummul(const L: Plua_State; const a, b: lua_Number): lua_Number;
+//#define luai_numunm(L,a)        (-(a))
 function luai_numunm(const L: Plua_State; const a: lua_Number): lua_Number;
+//#define luai_numeq(a,b)         ((a)==(b))
 function luai_numeq(const a, b: lua_Number): Boolean;
+//#define luai_numlt(a,b)         ((a)<(b))
 function luai_numlt(const a, b: lua_Number): Boolean;
+//#define luai_numle(a,b)         ((a)<=(b))
 function luai_numle(const a, b: lua_Number): Boolean;
+//#define luai_numisnan(a)        (!luai_numeq((a), (a)))
 function luai_numisnan(const a: lua_Number): Boolean;
 
+//#endif
+
+
 // Debug API
-// TODO
+
 //LUA_API int (lua_getstack) (lua_State *L, int level, lua_Debug *ar);
 //LUA_API int (lua_getinfo) (lua_State *L, const char *what, lua_Debug *ar);
 //LUA_API const char *(lua_getlocal) (lua_State *L, const lua_Debug *ar, int n);
 //LUA_API const char *(lua_setlocal) (lua_State *L, const lua_Debug *ar, int n);
 //LUA_API const char *(lua_getupvalue) (lua_State *L, int funcindex, int n);
 //LUA_API const char *(lua_setupvalue) (lua_State *L, int funcindex, int n);
+
 function lua_getstack(const L: Plua_State; level: Integer; const ar: Plua_Debug): Integer;
 function lua_getinfo(const L: Plua_State; what: PChar; const ar: Plua_Debug): Boolean;
 function lua_getlocal(const L: Plua_State; const ar: Plua_Debug; const n: Integer): PChar;
@@ -458,6 +467,7 @@ function lua_setupvalue(const L: Plua_State; const funcindex, n: Integer): PChar
 //LUA_API void *(lua_upvalueid) (lua_State *L, int fidx, int n);
 //LUA_API void  (lua_upvaluejoin) (lua_State *L, int fidx1, int n1,
 //                                               int fidx2, int n2);
+
 function lua_upvalueid(const L: Plua_State; const fidx, n: Integer): Pointer;
 procedure lua_upvaluejoin(const L: Plua_State; const fidx1, n1, fidx2, n2: Integer);
 
@@ -465,6 +475,7 @@ procedure lua_upvaluejoin(const L: Plua_State; const fidx1, n1, fidx2, n2: Integ
 //LUA_API lua_Hook (lua_gethook) (lua_State *L);
 //LUA_API int (lua_gethookmask) (lua_State *L);
 //LUA_API int (lua_gethookcount) (lua_State *L);
+
 procedure lua_sethook(const L: Plua_State; func: lua_Hook; mask, count: Integer);
 function lua_gethook(const L: Plua_State): lua_Hook;
 function lua_gethookmask(const L: Plua_State): Integer;
@@ -769,7 +780,7 @@ var
   o: PTValue;
 begin
   o := index2addr(L, idx);
-  Result := tonumber(o, @n);
+  Result := tonumber(o, n);
 end;
 
 function lua_isstring(const L: Plua_State; const idx: Integer): lu_int;
@@ -826,10 +837,10 @@ function lua_tonumberx(const L: Plua_State; const idx: Integer;
   const pisnum: Plu_int): lua_Number;
 var
   o: PTValue;
-  isnum: Integer;
+  isnum: lu_int;
 begin
   o := index2addr(L, idx);
-  isnum := tonumber(o, @Result);
+  isnum := tonumber(o, Result);
   if (isnum = 0) then
     Result := 0;  //* call to 'tonumber' may change 'n' even if it fails */
   if (pisnum <> nil) then
@@ -840,10 +851,10 @@ function lua_tointegerx(const L: Plua_State; const idx: Integer;
   const pisnum: Plu_int): lua_Integer;
 var
   o: PTValue;
-  isnum: Integer;
+  isnum: lu_int;
 begin
   o := index2addr(L, idx);
-  isnum := tointeger(o, @Result);
+  isnum := tointeger(o, Result);
   if (isnum = 0) then
     Result := 0;  //* call to 'tointeger' may change 'n' even if it fails */
   if (pisnum <> nil) then
@@ -2116,7 +2127,7 @@ end;
 
 function luai_numisnan(const a: lua_Number): Boolean;
 begin
-  Result := not (a = a);
+  Result := IsNan(a);
 end;
 
 function lua_getstack(const L: Plua_State; level: Integer; const ar: Plua_Debug): Integer;

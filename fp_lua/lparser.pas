@@ -451,7 +451,7 @@ begin
     end;
   end;
   if (nexps > nvars) then
-    ls^.fs^.freereg := ls^.fs^.freereg - nexps - nvars;  //* remove extra values */
+    ls^.fs^.freereg := ls^.fs^.freereg - (nexps - nvars);  //* remove extra values */
 end;
 
 

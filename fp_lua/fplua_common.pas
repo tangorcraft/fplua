@@ -158,26 +158,25 @@ const
 *)
 
 type
-{$ifdef FPLUA_FLOAT_SINGLE}
+{$if defined(FPLUA_FLOAT_SINGLE)}
   FPLUA_NUMBER = Single;
   LUAI_UACNUMBER = Double;
 const
   LUA_NUMBER_FMT = '%.7g';
-{$else}{$ifdef FPLUA_FLOAT_DOUBLE}
+{$elseif defined(FPLUA_FLOAT_DOUBLE)}
   FPLUA_NUMBER = Double;
   LUAI_UACNUMBER = Double;
 const
   LUA_NUMBER_FMT = '%.14g';
-{$else}{$ifdef FPLUA_FLOAT_EXTENDED}
+{$elseif defined(FPLUA_FLOAT_EXTENDED)}
   FPLUA_NUMBER = Extended;
   LUAI_UACNUMBER = Extended;
 const
   LUA_NUMBER_FMT = '%.19g';
 {$else}
   {$error Lua float type is not defined, see fplua_config.inc}
-{$endif extended}
-{$endif double}
-{$endif single}
+{$endif}
+
 
 //TODO
 //#define l_floor(x)              (l_mathop(floor)(x))
@@ -207,20 +206,18 @@ function lua_number2str(const s: PChar; const sz: SizeUInt; const n: LUAI_UACNUM
 *)
 
 type
-{$ifdef FPLUA_INT_16BIT}
+{$if defined(FPLUA_INT_16BIT)}
   //FPLUA_INTEGER = Int16;
   //FPLUA_UNSIGNED = UInt16;
-{$else}{$ifdef FPLUA_INT_32BIT}
+{$elseif defined(FPLUA_INT_32BIT)}
   FPLUA_INTEGER = Int32;
   FPLUA_UNSIGNED = UInt32;
-{$else}{$ifdef FPLUA_INT_64BIT}
+{$elseif defined(FPLUA_INT_64BIT)}
   FPLUA_INTEGER = Int64;
   FPLUA_UNSIGNED = UInt64;
 {$else}
   {$error Lua integer type is not defined, see fplua_config.inc}
-{$endif 64}
-{$endif 32}
-{$endif 16}
+{$endif}
   LUAI_UACINT = FPLUA_INTEGER;
 
 const

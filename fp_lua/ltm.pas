@@ -50,7 +50,6 @@ function luaT_callorderTM(const L: Plua_State; const p1, p2: PTValue; const even
 implementation
 
 uses
-  fp_lua,
   ldebug, ldo, lgc, lobject, lstate, lstring, ltable, lvm;
 
 //LUAI_DDEC const char *const luaT_typenames_[LUA_TOTALTAGS];
@@ -219,7 +218,7 @@ begin
       //* call never returns, but to avoid warnings: *//* FALLTHROUGH */
       TM_BAND, TM_BOR, TM_BXOR,
       TM_SHL, TM_SHR, TM_BNOT: begin
-        if (tonumber(p1, @dummy) and tonumber(p2, @dummy)) then
+        if (tonumber(p1, dummy) and tonumber(p2, dummy)) then
           luaG_tointerror(L, p1, p2)
         else
           luaG_opinterror(L, p1, p2, 'perform bitwise operation on');

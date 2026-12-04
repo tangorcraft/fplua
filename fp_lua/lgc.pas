@@ -1240,7 +1240,7 @@ begin
     olddebt := g^.GCdebt;
     if g^.strt.nuse < (g^.strt.size div 4) then //* string table too big? */
       luaS_resize(L, g^.strt.size div 2);  //* shrink it a little */
-    g^.GCestimate := g^.GCestimate + g^.GCdebt - olddebt;  //* update estimate */
+    g^.GCestimate := g^.GCestimate + (g^.GCdebt - olddebt);  //* update estimate */
   end;
 end;
 
@@ -1506,7 +1506,7 @@ begin
   begin
     olddebt := g^.GCdebt;
     g^.sweepgc := sweeplist(L, g^.sweepgc, GCSWEEPMAX);
-    g^.GCestimate := g^.GCestimate + g^.GCdebt - olddebt;  //* update estimate */
+    g^.GCestimate := g^.GCestimate + (g^.GCdebt - olddebt);  //* update estimate */
     if (g^.sweepgc <> nil) then //* is there still something to sweep? */
       Exit(GCSWEEPMAX * GCSWEEPCOST);
   end;

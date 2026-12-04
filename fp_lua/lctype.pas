@@ -101,11 +101,25 @@ const
   ESC_t = #$09; ESC_ti = $09;
   ESC_v = #$0b; ESC_vi = $0b;
 
+// some C constants
+const
   UCHAR_MAX = $FF;
   INT_MIN = low(Integer);
   INT_MAX = high(Integer);
   HUGE_VAL = Math.Infinity;
   CHAR_BIT = 8;
+
+  Single_MANT_DIG = 24;
+  Double_MANT_DIG = 53;
+  {$ifdef SUPPORT_EXTENDED}
+  Extended_MANT_DIG = 64;
+  {$else}
+    {$if sizeof(Double) = sizeof(Extended)}
+    Extended_MANT_DIG = Double_MANT_DIG;
+    {$else}
+    Extended_MANT_DIG = Single_MANT_DIG;
+    {$endif}
+  {$endif}
 
 implementation
 

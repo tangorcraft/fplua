@@ -405,7 +405,7 @@ begin
     k := cast_int(ivalue(idx));
     //* correct value? (warning: must distinguish floats from integers!) */
     if (k < fs^.nk) and (ttype(@f^.k[k]) = ttype(v)) and
-                      (luaV_rawequalobj(@f^.k[k], v) <> 0) then
+                        luaV_rawequalobj(@f^.k[k], v) then
       Exit(k);  //* reuse index */
   end;
   //* constant not found; create a new entry */
@@ -693,7 +693,7 @@ begin
   case (op) of
     LUA_OPBAND, LUA_OPBOR, LUA_OPBXOR,
     LUA_OPSHL, LUA_OPSHR, LUA_OPBNOT: //* conversion errors */
-      Result := (tointeger(v1, @i) and tointeger(v2, @i));
+      Result := (tointeger(v1, i) and tointeger(v2, i));
 
     LUA_OPDIV, LUA_OPIDIV, LUA_OPMOD:  //* division by 0 */
       Result := (nvalue(v2) <> 0);

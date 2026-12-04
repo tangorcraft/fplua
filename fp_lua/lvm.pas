@@ -37,9 +37,9 @@ const
 //#endif
 
 
-function tonumber(const o: PTValue; const n: Plua_Number): Integer;
+function tonumber(const o: PTValue; out n: lua_Number): Boolean;
 
-function tointeger(const o: PTValue; const i: Plua_Integer): Integer;
+function tointeger(const o: PTValue; out i: lua_Integer): Boolean;
 
 //#define intop(op,v1,v2) l_castU2S(l_castS2U(v1) op l_castS2U(v2))
 function intop_add(const v1, v2: lua_Integer): lua_Integer;
@@ -52,7 +52,7 @@ function intop_shr(const v1, v2: lua_Integer): lua_Integer;
 function intop_shl(const v1, v2: lua_Integer): lua_Integer;
 
 
-function luaV_rawequalobj(const t1, t2: PTValue): Integer;
+function luaV_rawequalobj(const t1, t2: PTValue): Boolean;
 
 
 (*
@@ -109,33 +109,33 @@ function luaV_settable(const L: Plua_State; const t: PTValue; const k: PTValue;
 
 
 //LUAI_FUNC int luaV_equalobj (lua_State *L, const TValue *t1, const TValue *t2);
-function luaV_equalobj(const L: Plua_State; const t1, t2: PTValue): Integer;
+function luaV_equalobj(const L: Plua_State; const t1, t2: PTValue): Boolean;
 //LUAI_FUNC int luaV_lessthan (lua_State *L, const TValue *l, const TValue *r);
-function luaV_lessthan(const L: Plua_State; const l_, r_: PTValue): Integer;
+function luaV_lessthan(const L: Plua_State; const lv, rv: PTValue): Boolean;
 //LUAI_FUNC int luaV_lessequal (lua_State *L, const TValue *l, const TValue *r);
-function luaV_lessequal(const L: Plua_State; const l_, r_: PTValue): Integer;
+function luaV_lessequal(const L: Plua_State; const lv, rv: PTValue): Boolean;
 //LUAI_FUNC int luaV_tonumber_ (const TValue *obj, lua_Number *n);
-function luaV_tonumber_(const obj: PTValue; const n: Plua_Number): Integer;
+function luaV_tonumber_(const obj: PTValue; out n: lua_Number): Boolean;
 //LUAI_FUNC int luaV_tointeger (const TValue *obj, lua_Integer *p, int mode);
-function luaV_tointeger(const obj: PTValue; const p: Plua_Integer; const mode: Integer): Integer;
+function luaV_tointeger(obj: PTValue; out p: lua_Integer; const mode: Integer): Boolean;
 //LUAI_FUNC void luaV_finishget (lua_State *L, const TValue *t, TValue *key,
 //                               StkId val, const TValue *slot);
-procedure luaV_finishget(const L: Plua_State; const t, key: PTValue; const val: StkId;
-  const slot: PTValue);
+procedure luaV_finishget(const L: Plua_State; t: PTValue; const key: PTValue;
+  const val: StkId; slot: PTValue);
 //LUAI_FUNC void luaV_finishset (lua_State *L, const TValue *t, TValue *key,
 //                               StkId val, const TValue *slot);
-procedure luaV_finishset(const L: Plua_State; const t, key: PTValue; const val: StkId;
-  const slot: PTValue);
+procedure luaV_finishset(const L: Plua_State; t: PTValue; const key: PTValue;
+  const val: StkId; slot: PTValue);
 //LUAI_FUNC void luaV_finishOp (lua_State *L);
 procedure luaV_finishOp(const L: Plua_State);
 //LUAI_FUNC void luaV_execute (lua_State *L);
 procedure luaV_execute(const L: Plua_State);
 //LUAI_FUNC void luaV_concat (lua_State *L, int total);
-procedure luaV_concat(const L: Plua_State; const total: Integer);
+procedure luaV_concat(const L: Plua_State; total: Integer);
 //LUAI_FUNC lua_Integer luaV_div (lua_State *L, lua_Integer x, lua_Integer y);
-function luaV_div(const L: Plua_State; const x, y: lua_Integer): lua_Integer;
+function luaV_div(const L: Plua_State; const m, n: lua_Integer): lua_Integer;
 //LUAI_FUNC lua_Integer luaV_mod (lua_State *L, lua_Integer x, lua_Integer y);
-function luaV_mod(const L: Plua_State; const x, y: lua_Integer): lua_Integer;
+function luaV_mod(const L: Plua_State; const m, n: lua_Integer): lua_Integer;
 //LUAI_FUNC lua_Integer luaV_shiftl (lua_Integer x, lua_Integer y);
 function luaV_shiftl(const x, y: lua_Integer): lua_Integer;
 //LUAI_FUNC void luaV_objlen (lua_State *L, StkId ra, const TValue *rb);
@@ -144,7 +144,356 @@ procedure luaV_objlen(const L: Plua_State; const ra: StkId; const rb: PTValue);
 implementation
 
 uses
-  lobject, ltable, lgc;
+  Math, SysUtils, fp_lua, fplua_sysutils, lctype,
+  ldebug, ldo, lfunc, lgc, lobject, lopcodes, lstate, lstring, ltable, ltm;
+
+
+(* limit for table tag-method chains (to avoid loops) *)
+const
+  MAXTAGLOOP = 2000;
+
+
+(*
+** 'l_intfitsf' checks whether a given integer can be converted to a
+** float without rounding. Used in comparisons. Left undefined if
+** all integers fit in a float precisely.
+*)
+
+(* number of bits in the mantissa of a float *)
+const
+  {$if defined(FPLUA_FLOAT_SINGLE)}
+  NBM = Single_MANT_DIG;
+  {$elseif defined(FPLUA_FLOAT_DOUBLE)}
+  NBM = Double_MANT_DIG;
+  {$elseif defined(FPLUA_FLOAT_EXTENDED)}
+  NBM = Extended_MANT_DIG;
+  {$endif}
+
+(*
+** Check whether some integers may not fit in a float, that is, whether
+** (maxinteger >> NBM) > 0 (that implies (1 << NBM) <= maxinteger).
+** (The shifts are done in parts to avoid shifting by more than the size
+** of an integer. In a worst case, NBM == 113 for long double and
+** sizeof(integer) == 32.)
+*)
+//#if ((((LUA_MAXINTEGER >> (NBM / 4)) >> (NBM / 4)) >> (NBM / 4)) \
+//      >> (NBM - (3 * (NBM / 4))))  >  0
+{$if ((((LUA_MAXINTEGER shr (NBM div 4)) shr (NBM div 4)) shr (NBM div 4)) shr (NBM - (3 * (NBM div 4))))  >  0}
+
+//#define l_intfitsf(i)  \
+//  (-((lua_Integer)1 << NBM) <= (i) && (i) <= ((lua_Integer)1 << NBM))
+function l_intfitsf(const i: lua_Integer): Boolean;
+begin
+  Result := (-(lua_Integer(1) shl NBM) <= i) and (i <= (lua_Integer(1) shl NBM));
+end;
+
+{$endif}
+
+
+
+(*
+** Try to convert a 'for' limit to an integer, preserving the
+** semantics of the loop.
+** (The following explanation assumes a non-negative step; it is valid
+** for negative steps mutatis mutandis.)
+** If the limit can be converted to an integer, rounding down, that is
+** it.
+** Otherwise, check whether the limit can be converted to a number.  If
+** the number is too large, it is OK to set the limit as LUA_MAXINTEGER,
+** which means no limit.  If the number is too negative, the loop
+** should not run, because any initial integer value is larger than the
+** limit. So, it sets the limit to LUA_MININTEGER. 'stopnow' corrects
+** the extreme case when the initial value is LUA_MININTEGER, in which
+** case the LUA_MININTEGER limit would still run the loop once.
+*)
+//static int forlimit (const TValue *obj, lua_Integer *p, lua_Integer step,
+//                     int *stopnow)
+function forlimit(const obj: PTValue; out p: lua_Integer; const step: lua_Integer; out stopnow: Boolean): Boolean;
+var
+  n: lua_Number;
+  mode: Integer;
+begin
+  stopnow := False;  //* usually, let loops run */
+  if step < 0 then
+    mode := 2
+  else mode := 1;
+  if (not luaV_tointeger(obj, p, mode)) then  //* not fit in integer? */
+  begin
+    //* try to convert to float */
+    if (not tonumber(obj, n)) then //* cannot convert to float? */
+      Exit(False);  //* not a number */
+    if (luai_numlt(0, n)) then //* if true, float is larger than max integer */
+    begin
+      p := LUA_MAXINTEGER;
+      if (step < 0) then stopnow := True;
+    end
+    else   //* float is smaller than min integer */
+    begin
+      p := LUA_MININTEGER;
+      if (step >= 0) then stopnow := True;
+    end;
+  end;
+  Result := True;
+end;
+
+
+(*
+** Compare two strings 'ls' x 'rs', returning an integer smaller-equal-
+** -larger than zero if 'ls' is smaller-equal-larger than 'rs'.
+** The code is a little tricky because it allows '\0' in the strings
+** and it uses 'strcoll' (to respect locales) for each segments
+** of the strings.
+*)
+//static int l_strcmp (const TString *ls, const TString *rs)
+function l_strcmp(const ls, rs: PTString): Integer;
+var
+  l, r: PChar;
+  ll, lr, len: SizeUInt;
+  temp: Integer;
+begin
+  l := getstr(ls);
+  ll := tsslen(ls);
+  r := getstr(rs);
+  lr := tsslen(rs);
+  while true do  //* for each segment */\
+  begin
+    temp := AnsiStrComp(l, r);
+    if (temp <> 0) then //* not equal? */
+      Exit(temp)  //* done */
+    else  //* strings are equal up to a '\0' */
+    begin
+      len := strlen(l);  //* index of first '\0' in both strings */
+      if (len = lr) then //* 'rs' is finished? */
+      begin
+        if len = ll then //* check 'ls' */
+          Exit(0)
+        else Exit(1);
+      end
+      else if (len = ll) then //* 'ls' is finished? */
+        Exit(-1);  //* 'ls' is smaller than 'rs' ('rs' is not finished) */
+      //* both strings longer than 'len'; go on comparing after the '\0' */
+      inc(len);
+      l := l + len;
+      ll := ll - len;
+      r := r + len;
+      lr := lr - len;
+    end;
+  end;
+end;
+
+
+(*
+** Check whether integer 'i' is less than float 'f'. If 'i' has an
+** exact representation as a float ('l_intfitsf'), compare numbers as
+** floats. Otherwise, if 'f' is outside the range for integers, result
+** is trivial. Otherwise, compare them as integers. (When 'i' has no
+** float representation, either 'f' is "far away" from 'i' or 'f' has
+** no precision left for a fractional part; either way, how 'f' is
+** truncated is irrelevant.) When 'f' is NaN, comparisons must result
+** in false.
+*)
+//static int LTintfloat (lua_Integer i, lua_Number f)
+function LTintfloat(const i: lua_Integer; const f: lua_Number): Boolean;
+begin
+{$if declared(l_intfitsf)}
+  if (not l_intfitsf(i)) then
+  begin
+    if (f >= -cast_num(LUA_MININTEGER)) then //* -minint == maxint + 1 */
+      Exit(True)  //* f >= maxint + 1 > i */
+    else if (f > cast_num(LUA_MININTEGER)) then //* minint < f <= maxint ? */
+      Exit(i < lua_Integer(f))  //* compare them as integers */
+    else  //* f <= minint <= i (or 'f' is NaN)  -->  not(i < f) */
+      Exit(False);
+  end;
+{$endif}
+  Result := luai_numlt(cast_num(i), f);  //* compare them as floats */
+end;
+
+
+(*
+** Check whether integer 'i' is less than or equal to float 'f'.
+** See comments on previous function.
+*)
+//static int LEintfloat (lua_Integer i, lua_Number f)
+function LEintfloat(const i: lua_Integer; const f: lua_Number): Boolean;
+begin
+{$if declared(l_intfitsf)}
+  if (not l_intfitsf(i)) then
+  begin
+    if (f >= -cast_num(LUA_MININTEGER)) then //* -minint == maxint + 1 */
+      Exit(True)  //* f >= maxint + 1 > i */
+    else if (f >= cast_num(LUA_MININTEGER)) then //* minint <= f <= maxint ? */
+      Exit(i <= lua_Integer(f))  //* compare them as integers */
+    else  //* f < minint <= i (or 'f' is NaN)  -->  not(i <= f) */
+      Exit(False);
+  end;
+{$endif}
+  Result := luai_numle(cast_num(i), f);  //* compare them as floats */
+end;
+
+
+(*
+** Return 'l < r', for numbers.
+*)
+//static int LTnum (const TValue *l, const TValue *r)
+function LTnum(const l, r: PTValue): Boolean;
+var
+  li: lua_Integer;
+  lf: lua_Number;
+begin
+  if (ttisinteger(l)) then
+  begin
+    li := ivalue(l);
+    if (ttisinteger(r)) then
+      Result := li < ivalue(r)  //* both are integers */
+    else  //* 'l' is int and 'r' is float */
+      Result := LTintfloat(li, fltvalue(r));  //* l < r ? */
+  end
+  else
+  begin
+    lf := fltvalue(l);  //* 'l' must be float */
+    if (ttisfloat(r)) then
+      Result := luai_numlt(lf, fltvalue(r))  //* both are float */
+    else if (luai_numisnan(lf)) then //* 'r' is int and 'l' is float */
+      Result := False  //* NaN < i is always false */
+    else  //* without NaN, (l < r)  <-->  not(r <= l) */
+      Result := not LEintfloat(ivalue(r), lf);  //* not (r <= l) ? */
+  end;
+end;
+
+
+(*
+** Return 'l <= r', for numbers.
+*)
+//static int LEnum (const TValue *l, const TValue *r)
+function LEnum(const l, r: PTValue): Boolean;
+var
+  li: lua_Integer;
+  lf: lua_Number;
+begin
+  if (ttisinteger(l)) then
+  begin
+    li := ivalue(l);
+    if (ttisinteger(r)) then
+      Result := (li <= ivalue(r))  //* both are integers */
+    else  //* 'l' is int and 'r' is float */
+      Result := LEintfloat(li, fltvalue(r));  //* l <= r ? */
+  end
+  else
+  begin
+    lf := fltvalue(l);  //* 'l' must be float */
+    if (ttisfloat(r)) then
+      Result := luai_numle(lf, fltvalue(r))  //* both are float */
+    else if (luai_numisnan(lf)) then //* 'r' is int and 'l' is float */
+      Result := False  //*  NaN <= i is always false */
+    else  //* without NaN, (l <= r)  <-->  not(r < l) */
+      Result := not LTintfloat(ivalue(r), lf);  //* not (r < l) ? */
+  end;
+end;
+
+
+(* macro used by 'luaV_concat' to ensure that element at 'o' is a string *)
+//#define tostring(L,o)  \
+//      (ttisstring(o) || (cvt2str(o) && (luaO_tostring(L, o), 1)))
+function tostring(const L: Plua_State; const o: PTValue): Boolean;
+begin
+  if ttisstring(o) then
+    Result := True
+  else if cvt2str(o) then
+  begin
+   luaO_tostring(L, o);
+   Result := True;
+  end
+  else Result := False;
+end;
+
+//#define isemptystr(o) (ttisshrstring(o) && tsvalue(o)->shrlen == 0)
+function isemptystr(const o: PTValue): Boolean;
+begin
+  Result := ttisshrstring(o) and (tsvalue(o)^.shrlen = 0)
+end;
+
+(* copy strings in stack from top - n up to top - 1 to buffer *)
+//static void copy2buff (StkId top, int n, char *buff)
+procedure copy2buff(const top: StkId; n: Integer; const buff: PChar);
+var
+  tl, l: SizeUInt;
+begin
+  tl := 0;  //* size already copied */
+  repeat
+    l := vslen(top - n);  //* length of string being copied */
+    memcpy(buff + tl, svalue(top - n), l * sizeof(char));
+    tl := tl + l;
+    dec(n);
+  until (n <= 0);
+end;
+
+
+(*
+** check whether cached closure in prototype 'p' may be reused, that is,
+** whether there is a cached closure with the same upvalues needed by
+** new closure to be created.
+*)
+//static LClosure *getcached (Proto *p, UpVal **encup, StkId base)
+function getcached(const p: PProto; const encup: PPUpVal; const base: StkId): PLClosure;
+var
+  c: PLClosure;
+  nup, i: Integer;
+  uv: PUpvaldesc;
+  v: PTValue;
+begin
+  c := p^.cache;
+  if (c <> Nil) then  //* is there a cached closure? */
+  begin
+    nup := p^.sizeupvalues;
+    uv := p^.upvalues;
+    for i := 0 to nup-1 do  ///* check whether it has right upvalues */
+    begin
+      if uv[i].instack then
+        v := base + uv[i].idx
+      else
+        v := encup[uv[i].idx]^.v;
+      if (LClosure_upvalsN(c, i)^.v <> v) then
+        Exit(Nil);  //* wrong upvalue; cannot reuse closure */
+    end;
+  end;
+  Result := c;  //* return cached closure (or NULL if no cached closure) */
+end;
+
+
+(*
+** create a new Lua closure, push it in the stack, and initialize
+** its upvalues. Note that the closure is not cached if prototype is
+** already black (which means that 'cache' was already cleared by the
+** GC).
+*)
+//static void pushclosure (lua_State *L, Proto *p, UpVal **encup, StkId base,
+//                         StkId ra)
+procedure pushclosure(const L: Plua_State; const p: PProto; const encup: PPUpVal;
+  const base, ra: StkId);
+var
+  nup, i: Integer;
+  uv: PUpvaldesc;
+  ncl: PLClosure;
+begin
+  nup := p^.sizeupvalues;
+  uv := p^.upvalues;
+  ncl := luaF_newLclosure(L, nup);
+  ncl^.p := p;
+  setclLvalue(L, ra, ncl);  //* anchor new closure in stack */
+  for i := 0 to nup-1 do //* fill in its upvalues */
+  begin
+    if (uv[i].instack) then //* upvalue refers to local variable? */
+      LClosure_upvals(ncl)[i] := luaF_findupval(L, base + uv[i].idx)
+    else  //* get upvalue from enclosing function */
+     LClosure_upvals(ncl)[i] := encup[uv[i].idx];
+    inc(LClosure_upvalsN(ncl,i)^.refcount);
+    //* new closure is white, so we do not need a barrier here */
+  end;
+  if not isblack(PGCObject(p)) then //* cache will not break GC invariant? */
+    p^.cache := ncl;  //* save it on cache for reuse */
+end;
+
 
 function cvt2str(const o: PTValue): Boolean;
 begin
@@ -166,12 +515,12 @@ end;
 
 //#define tonumber(o,n) \
 //      (ttisfloat(o) ? (*(n) = fltvalue(o), 1) : luaV_tonumber_(o,n))
-function tonumber(const o: PTValue; const n: Plua_Number): Integer;
+function tonumber(const o: PTValue; out n: lua_Number): Boolean;
 begin
   if ttisfloat(o) then
   begin
-    n^ := fltvalue(o);
-    Result := 1;
+    n := fltvalue(o);
+    Result := True;
   end
   else
     Result := luaV_tonumber_(o,n);
@@ -179,12 +528,12 @@ end;
 
 //#define tointeger(o,i) \
 //    (ttisinteger(o) ? (*(i) = ivalue(o), 1) : luaV_tointeger(o,i,LUA_FLOORN2I))
-function tointeger(const o: PTValue; const i: Plua_Integer): Integer;
+function tointeger(const o: PTValue; out i: lua_Integer): Boolean;
 begin
   if ttisinteger(o) then
   begin
-    i^ := ivalue(o);
-    Result := 1;
+    i := ivalue(o);
+    Result := True;
   end
   else
     Result := luaV_tointeger(o,i,LUA_FLOORN2I);
@@ -231,7 +580,7 @@ begin
 end;
 
 //#define luaV_rawequalobj(t1,t2)               luaV_equalobj(NULL,t1,t2)
-function luaV_rawequalobj(const t1, t2: PTValue): Integer;
+function luaV_rawequalobj(const t1, t2: PTValue): Boolean;
 begin
   Result := luaV_equalobj(nil,t1,t2);
 end;
@@ -376,78 +725,515 @@ begin
     luaV_finishset(L,t,k,v,slot);
 end;
 
-function luaV_equalobj(const L: Plua_State; const t1, t2: PTValue): Integer;
+(*
+** Main operation for equality of Lua values; return 't1 == t2'.
+** L == NULL means raw equality (no metamethods)
+*)
+function luaV_equalobj(const L: Plua_State; const t1, t2: PTValue): Boolean;
+var
+  tm: PTValue;
+  i1, i2: lua_Integer;
 begin
-
+  if (ttype(t1) <> ttype(t2)) then //* not the same variant? */
+  begin
+    if (ttnov(t1) <> ttnov(t2)) or (ttnov(t1) <> LUA_TNUMBER) then
+      Exit(False)  //* only numbers can be equal with different variants */
+    else   //* two numbers with different variants */
+    begin
+      //* compare them as integers */
+      Exit(tointeger(t1, i1) and tointeger(t2, i2) and (i1 = i2));
+    end;
+  end;
+  //* values have same type and same variant */
+  case (ttype(t1)) of
+    LUA_TNIL: Exit(True);
+    LUA_TNUMINT: Exit( (ivalue(t1) = ivalue(t2)) );
+    LUA_TNUMFLT: Exit( luai_numeq(fltvalue(t1), fltvalue(t2)) );
+    LUA_TBOOLEAN: Exit( bvalue(t1) = bvalue(t2) );  //* true must be 1 !! */
+    LUA_TLIGHTUSERDATA: Exit( pvalue(t1) = pvalue(t2) );
+    LUA_TLCF: Exit( fvalue(t1) = fvalue(t2) );
+    LUA_TSHRSTR: Exit( eqshrstr(tsvalue(t1), tsvalue(t2)) );
+    LUA_TLNGSTR: Exit( luaS_eqlngstr(tsvalue(t1), tsvalue(t2)) );
+    LUA_TUSERDATA: begin
+      if (uvalue(t1) = uvalue(t2)) then
+        Exit(True)
+      else if (L = Nil) then Exit(False);
+      tm := fasttm(L, uvalue(t1)^.metatable, TM_EQ);
+      if (tm = Nil) then
+        tm := fasttm(L, uvalue(t2)^.metatable, TM_EQ);
+      //* will try TM */
+    end;
+    LUA_TTABLE: begin
+      if (hvalue(t1) = hvalue(t2)) then
+        Exit(True)
+      else if (L = Nil) then Exit(False);
+      tm := fasttm(L, hvalue(t1)^.metatable, TM_EQ);
+      if (tm = Nil) then
+        tm := fasttm(L, hvalue(t2)^.metatable, TM_EQ);
+      //* will try TM */
+    end;
+    else
+      Exit( gcvalue(t1) = gcvalue(t2) );
+  end;
+  if (tm = Nil) then //* no TM? */
+    Exit(False);  //* objects are different */
+  luaT_callTM(L, tm, t1, t2, L^.top, 1);  //* call TM */
+  Result := not l_isfalse(L^.top);
 end;
 
-function luaV_lessthan(const L: Plua_State; const l_, r_: PTValue): Integer;
+(*
+** Main operation less than; return 'l < r'.
+*)
+function luaV_lessthan(const L: Plua_State; const lv, rv: PTValue): Boolean;
+var
+  res: Integer;
 begin
-
+  if (ttisnumber(lv) and ttisnumber(rv)) then //* both operands are numbers? */
+    Result := LTnum(lv, rv)
+  else if (ttisstring(lv) and ttisstring(rv)) then //* both are strings? */
+    Result := l_strcmp(tsvalue(lv), tsvalue(rv)) < 0
+  else
+  begin
+    res := luaT_callorderTM(L, lv, rv, TM_LT);
+    if (res < 0) then //* no metamethod? */
+      luaG_ordererror(L, lv, rv);  //* error */
+    Result := res <> 0;
+  end;
 end;
 
-function luaV_lessequal(const L: Plua_State; const l_, r_: PTValue): Integer;
+(*
+** Main operation less than or equal to; return 'l <= r'. If it needs
+** a metamethod and there is no '__le', try '__lt', based on
+** l <= r iff !(r < l) (assuming a total order). If the metamethod
+** yields during this substitution, the continuation has to know
+** about it (to negate the result of r<l); bit CIST_LEQ in the call
+** status keeps that information.
+*)
+function luaV_lessequal(const L: Plua_State; const lv, rv: PTValue): Boolean;
+var
+  res: Integer;
 begin
-
+  if (ttisnumber(lv) and ttisnumber(rv)) then //* both operands are numbers? */
+    Result := LEnum(lv, rv)
+  else if (ttisstring(lv) and ttisstring(rv)) then //* both are strings? */
+    Result := l_strcmp(tsvalue(lv), tsvalue(rv)) <= 0
+  else
+  begin
+    res := luaT_callorderTM(L, lv, rv, TM_LE);
+    if (res >= 0) then //* try 'le' */
+      Result := (res <> 0)
+    else   //* try 'lt': */
+    begin
+      L^.ci^.callstatus := L^.ci^.callstatus or CIST_LEQ;  //* mark it is doing 'lt' for 'le' */
+      res := luaT_callorderTM(L, rv, lv, TM_LT);
+      L^.ci^.callstatus := L^.ci^.callstatus xor CIST_LEQ;  //* clear mark */
+      if (res < 0) then
+        luaG_ordererror(L, lv, rv);
+      Result := (res = 0);  //* result is negated */
+    end;
+  end;
 end;
 
-function luaV_tonumber_(const obj: PTValue; const n: Plua_Number): Integer;
+(*
+** Try to convert a value to a float. The float case is already handled
+** by the macro 'tonumber'.
+*)
+function luaV_tonumber_(const obj: PTValue; out n: lua_Number): Boolean;
+var
+  v: TValue;
 begin
-
+  if (ttisinteger(obj)) then
+  begin
+    n := cast_num(ivalue(obj));
+    Result := True;
+  end
+  else if cvt2num(obj) and  //* string convertible to number? */
+          (luaO_str2num(svalue(obj), @v) = (vslen(obj) + 1)) then
+  begin
+    n := nvalue(@v);  //* convert result of 'luaO_str2num' to a float */
+    Result := True;
+  end
+  else
+    Result := False;  //* conversion failed */
 end;
 
-function luaV_tointeger(const obj: PTValue; const p: Plua_Integer;
-  const mode: Integer): Integer;
+(*
+** try to convert a value to an integer, rounding according to 'mode':
+** mode == 0: accepts only integral values
+** mode == 1: takes the floor of the number
+** mode == 2: takes the ceil of the number
+*)
+function luaV_tointeger(obj: PTValue; out p: lua_Integer;
+  const mode: Integer): Boolean;
+label again;
+var
+  n, f: lua_Number;
+  v: TValue;
 begin
-
+again:
+  if (ttisfloat(obj)) then
+  begin
+    n := fltvalue(obj);
+    f := l_floor(n);
+    if (n <> f) then //* not an integral value? */
+    begin
+      if (mode = 0) then Exit(False)  //* fails if mode demands integral value */
+      else if (mode > 1) then //* needs ceil? */
+        f := f + 1;  //* convert floor to ceil (remember: n != f) */
+    end;
+    Exit( lua_numbertointeger(f, p) );
+  end
+  else if (ttisinteger(obj)) then
+  begin
+    p := ivalue(obj);
+    Exit(True);
+  end
+  else if cvt2num(obj) and
+          (luaO_str2num(svalue(obj), @v) = (vslen(obj) + 1)) then
+  begin
+    obj := @v;
+    goto again;  //* convert result from 'luaO_str2num' to an integer */
+  end;
+  Result := False;  //* conversion failed */
 end;
 
-procedure luaV_finishget(const L: Plua_State; const t, key: PTValue; const val: StkId;
-  const slot: PTValue);
+(*
+** Finish the table access 'val = t[key]'.
+** if 'slot' is NULL, 't' is not a table; otherwise, 'slot' points to
+** t[k] entry (which must be nil).
+*)
+procedure luaV_finishget(const L: Plua_State; t: PTValue; const key: PTValue;
+  const val: StkId; slot: PTValue);
+var
+  loop: Integer; //* counter to avoid infinite loops */
+  tm: PTValue; //* metamethod */
 begin
-
+  for loop := 0 to MAXTAGLOOP-1 do
+  begin
+    if (slot = Nil) then  //* 't' is not a table? */
+    begin
+      lua_assert(not ttistable(t));
+      tm := luaT_gettmbyobj(L, t, TM_INDEX);
+      if (ttisnil(tm)) then
+        luaG_typeerror(L, t, 'index');  //* no metamethod */
+      //* else will try the metamethod */
+    end
+    else   //* 't' is a table */
+    begin
+      lua_assert(ttisnil(slot));
+      tm := fasttm(L, hvalue(t)^.metatable, TM_INDEX);  //* table's metamethod */
+      if (tm = Nil) then  //* no metamethod? */
+      begin
+        setnilvalue(val);  //* result is nil */
+        Exit;
+      end;
+      //* else will try the metamethod */
+    end;
+    if (ttisfunction(tm)) then  //* is metamethod a function? */
+    begin
+      luaT_callTM(L, tm, t, key, val, 1);  //* call it */
+      Exit;
+    end;
+    t := tm;  //* else try to access 'tm[key]' */
+    if (luaV_fastget_val(L,t,key,slot)) then  //* fast track? */
+    begin
+      setobj2s(L, val, slot);  //* done */
+      Exit;
+    end;
+    //* else repeat (tail call 'luaV_finishget') */
+  end;
+  luaG_runerror(L, '"__index" chain too long; possible loop');
 end;
 
-procedure luaV_finishset(const L: Plua_State; const t, key: PTValue; const val: StkId;
-  const slot: PTValue);
+(*
+** Finish a table assignment 't[key] = val'.
+** If 'slot' is NULL, 't' is not a table.  Otherwise, 'slot' points
+** to the entry 't[key]', or to 'luaO_nilobject' if there is no such
+** entry.  (The value at 'slot' must be nil, otherwise 'luaV_fastset'
+** would have done the job.)
+*)
+procedure luaV_finishset(const L: Plua_State; t: PTValue; const key: PTValue;
+  const val: StkId; slot: PTValue);
+var
+  loop: Integer;  //* counter to avoid infinite loops */
+  tm: PTValue; //* '__newindex' metamethod */
+  h: PTable;
 begin
-
+  for loop := 0 to MAXTAGLOOP-1 do
+  begin
+    if (slot <> Nil) then  //* is 't' a table? */
+    begin
+      h := hvalue(t);  //* save 't' table */
+      lua_assert(ttisnil(slot));  //* old value must be nil */
+      tm := fasttm(L, h^.metatable, TM_NEWINDEX);  //* get metamethod */
+      if (tm = Nil) then  //* no metamethod? */
+      begin
+        if (slot = luaO_nilobject) then //* no previous entry? */
+          slot := luaH_newkey(L, h, key);  //* create one */
+        //* no metamethod and (now) there is an entry with given key */
+        setobj2t(L, slot, val);  //* set its new value */
+        invalidateTMcache(h);
+        luaC_barrierback(L, h, val);
+        Exit;
+      end;
+      //* else will try the metamethod */
+    end
+    else  //* not a table; check metamethod */
+    begin
+      tm := luaT_gettmbyobj(L, t, TM_NEWINDEX);
+      if (ttisnil(tm)) then
+        luaG_typeerror(L, t, 'index');
+    end;
+    //* try the metamethod */
+    if (ttisfunction(tm)) then
+    begin
+      luaT_callTM(L, tm, t, key, val, 0);
+      Exit;
+    end;
+    t := tm;  //* else repeat assignment over 'tm' */
+    if (luaV_fastset_val(L, t, key, slot, val)) then
+      Exit;  //* done */
+    //* else loop */
+  end;
+  luaG_runerror(L, '"__newindex" chain too long; possible loop');
 end;
 
+(*
+** finish execution of an opcode interrupted by an yield
+*)
 procedure luaV_finishOp(const L: Plua_State);
+var
+  ci: PCallInfo;
+  base: StkId;
+  inst: Instruction;
+  op: OpCode;
+  res: Boolean;
+  top: StkId;
+  b, total: Integer;
 begin
-
+  ci := L^.ci;
+  base := ci^.u.l_base;
+  inst := (ci^.u.l_savedpc - 1)^;  //* interrupted instruction */
+  op := GET_OPCODE(inst);
+  case (op) of  //* finish its execution */
+    OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_IDIV,
+    OP_BAND, OP_BOR, OP_BXOR, OP_SHL, OP_SHR,
+    OP_MOD, OP_POW,
+    OP_UNM, OP_BNOT, OP_LEN,
+    OP_GETTABUP, OP_GETTABLE, OP_SELF: begin
+      dec(L^.top);
+      setobjs2s(L, base + GETARG_A(inst), L^.top);
+    end;
+    OP_LE, OP_LT, OP_EQ: begin
+      res := not l_isfalse(L^.top - 1);
+      dec(L^.top);
+      if (ci^.callstatus and CIST_LEQ) <> 0 then  //* "<=" using "<" instead? */
+      begin
+        lua_assert(op = OP_LE);
+        ci^.callstatus := ci^.callstatus xor CIST_LEQ;  //* clear mark */
+        res := not res;  //* negate result */
+      end;
+      lua_assert(GET_OPCODE(ci^.u.l_savedpc^) = OP_JMP);
+      if (ord(res) <> GETARG_A(inst)) then //* condition failed? */
+        Inc(ci^.u.l_savedpc);  //* skip jump instruction */
+    end;
+    OP_CONCAT: begin
+      top := L^.top - 1;  //* top when 'luaT_trybinTM' was called */
+      b := GETARG_B(inst);      //* first element to concatenate */
+      total := cast_int(top - 1 - (base + b));  //* yet to concatenate */
+      setobj2s(L, top - 2, top);  //* put TM result in proper position */
+      if (total > 1) then  //* are there elements to concat? */
+      begin
+        L^.top := top - 1;  //* top is one after last element (at top-2) */
+        luaV_concat(L, total);  //* concat them (may yield again) */
+      end;
+      //* move final result to final position */
+      setobj2s(L, ci^.u.l_base + GETARG_A(inst), L^.top - 1);
+      L^.top := ci^.top;  //* restore top */
+    end;
+    OP_TFORCALL: begin
+      lua_assert(GET_OPCODE(ci^.u.l_savedpc^) = OP_TFORLOOP);
+      L^.top := ci^.top;  //* correct top */
+    end;
+    OP_CALL: begin
+      if (GETARG_C(inst) - 1) >= 0 then //* nresults >= 0? */
+        L^.top := ci^.top;  //* adjust results */
+    end;
+    OP_TAILCALL, OP_SETTABUP, OP_SETTABLE:
+      begin {} end;
+    else lua_assert(0);
+  end;
 end;
+
+(*
+** Main operation for concatenation: concat 'total' values in the stack,
+** from 'L->top - total' up to 'L->top - 1'.
+*)
+procedure luaV_concat(const L: Plua_State; total: Integer);
+var
+  top: StkId;
+  n: Integer;
+  tl, len: SizeUInt;
+  ts: PTString;
+  buff_: array[0..LUAI_MAXSHORTLEN-1] of char;
+  buff: PChar;
+begin
+  lua_assert(total >= 2);
+  repeat
+    top := L^.top;
+    n := 2;  //* number of elements handled in this pass (at least 2) */
+    if (not (ttisstring(top-2) or cvt2str(top-2)) or not tostring(L, top-1)) then
+      luaT_trybinTM(L, top-2, top-1, top-2, TM_CONCAT)
+    else if (isemptystr(top - 1)) then //* second operand is empty? */
+      tostring(L, top - 2)  //* result is first operand */
+    else if (isemptystr(top - 2)) then  //* first operand is an empty string? */
+      setobjs2s(L, top - 2, top - 1)  //* result is second op. */
+    else
+    begin
+      //* at least two non-empty string values; get as many as possible */
+      tl := vslen(top - 1);
+      //* collect total length and number of strings */
+      n := 1;
+      while (n < total) and (tostring(L, top - n - 1)) do
+      begin
+        len := vslen(top - n - 1);
+        if len >= ((MAX_SIZE div sizeof(char)) - tl) then
+          luaG_runerror(L, 'string length overflow');
+        tl := tl + len;
+        inc(n);
+      end;
+      if (tl <= LUAI_MAXSHORTLEN) then  //* is result a short string? */
+      begin
+        buff := @buff_[0];
+        copy2buff(top, n, buff);  //* copy strings to buffer */
+        ts := luaS_newlstr(L, buff, tl);
+      end
+      else   //* long string; copy strings directly to final result */
+      begin
+        ts := luaS_createlngstrobj(L, tl);
+        copy2buff(top, n, getstr(ts));
+      end;
+      setsvalue2s(L, top - n, ts);  //* create result */
+    end;
+    total := total - (n-1);  //* got 'n' strings to create 1 new */
+    L^.top := L^.top - (n-1);  //* popped 'n' strings and pushed one */
+  until (total <= 1);  //* repeat until only 1 result left */
+end;
+
+(*
+** Integer division; return 'm // n', that is, floor(m/n).
+** C division truncates its result (rounds towards zero).
+** 'floor(q) == trunc(q)' when 'q >= 0' or when 'q' is integer,
+** otherwise 'floor(q) == trunc(q) - 1'.
+*)
+function luaV_div(const L: Plua_State; const m, n: lua_Integer): lua_Integer;
+begin
+  if (l_castS2U(n) + 1) <= 1 then  //* special cases: -1 or 0 */
+  begin
+    if (n = 0) then
+      luaG_runerror(L, 'attempt to divide by zero');
+    Result := intop_sub(0, m);   //* n==-1; avoid overflow with 0x80000...//-1 */
+  end
+  else
+  begin
+    Result := m div n;  //* perform C division */
+    if ((m xor n) < 0) and ((m mod n) <> 0) then //* 'm/n' would be negative non-integer? */
+      Result := Result - 1;  //* correct result for different rounding */
+  end;
+end;
+
+(*
+** Integer modulus; return 'm % n'. (Assume that C '%' with
+** negative operands follows C99 behavior. See previous comment
+** about luaV_div.)
+*)
+function luaV_mod(const L: Plua_State; const m, n: lua_Integer): lua_Integer;
+var
+  r: lua_Integer;
+begin
+  if (l_castS2U(n) + 1) <= 1 then //* special cases: -1 or 0 */
+  begin
+    if (n = 0) then
+      luaG_runerror(L, 'attempt to perform "n%%0"');
+    Result := 0;   //* m % -1 == 0; avoid overflow with 0x80000...%-1 */
+  end
+  else
+  begin
+    Result := m mod n;
+    if (Result <> 0) and ((m xor n) < 0) then //* 'm/n' would be non-integer negative? */
+      Result := Result + n;  //* correct result for different rounding */
+  end;
+end;
+
+(* number of bits in an integer *)
+const
+  NBITS = sizeof(lua_Integer) * CHAR_BIT;
+
+(*
+** Shift left operation. (Shift right just negates 'y'.)
+*)
+function luaV_shiftl(const x, y: lua_Integer): lua_Integer;
+begin
+  if (y < 0) then  //* shift right? */
+  begin
+    if (y <= -NBITS) then Result := 0
+    else Result := intop_shr(x, -y);
+  end
+  else   //* shift left */
+  begin
+    if (y >= NBITS) then Result := 0
+    else Result := intop_shl(x, y);
+  end;
+end;
+
+(*
+** Main operation 'ra' = #rb'.
+*)
+procedure luaV_objlen(const L: Plua_State; const ra: StkId; const rb: PTValue);
+var
+  tm: PTValue;
+  h: PTable;
+begin
+  case (ttype(rb)) of
+    LUA_TTABLE: begin
+      h := hvalue(rb);
+      tm := fasttm(L, h^.metatable, TM_LEN);
+      //if (tm) break;  //* metamethod? break switch to call it */
+      if tm = nil then
+      begin
+        setivalue(ra, luaH_getn(h));  //* else primitive len */
+        Exit;
+      end;
+    end;
+    LUA_TSHRSTR: begin
+      setivalue(ra, tsvalue(rb)^.shrlen);
+      Exit;
+    end;
+    LUA_TLNGSTR: begin
+      setivalue(ra, tsvalue(rb)^.u_lnglen);
+      Exit;
+    end;
+    else begin  //* try metamethod */
+      tm := luaT_gettmbyobj(L, rb, TM_LEN);
+      if (ttisnil(tm)) then //* no metamethod? */
+        luaG_typeerror(L, rb, 'get length of');
+    end;
+  end;
+  luaT_callTM(L, tm, rb, rb, ra, 1);
+end;
+
+(*
+** ===================================================================
+** Function 'luaV_execute': main interpreter loop
+** ===================================================================
+*)
+
 
 procedure luaV_execute(const L: Plua_State);
 begin
-
 end;
 
-procedure luaV_concat(const L: Plua_State; const total: Integer);
-begin
-
-end;
-
-function luaV_div(const L: Plua_State; const x, y: lua_Integer): lua_Integer;
-begin
-
-end;
-
-function luaV_mod(const L: Plua_State; const x, y: lua_Integer): lua_Integer;
-begin
-
-end;
-
-function luaV_shiftl(const x, y: lua_Integer): lua_Integer;
-begin
-
-end;
-
-procedure luaV_objlen(const L: Plua_State; const ra: StkId; const rb: PTValue);
-begin
-
-end;
+(* =================================================================== *)
 
 end.
 

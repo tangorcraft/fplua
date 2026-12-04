@@ -1302,14 +1302,14 @@ begin
     LUA_OPBAND, LUA_OPBOR, LUA_OPBXOR,
     LUA_OPSHL, LUA_OPSHR,
     LUA_OPBNOT: begin  //* operate only on integers */
-      if (tointeger(p1, @i1) and tointeger(p2, @i2)) then
+      if (tointeger(p1, i1) and tointeger(p2, i2)) then
       begin
         setivalue(res, intarith(L, op, i1, i2));
         Exit;
       end;
     end;
     LUA_OPDIV, LUA_OPPOW: begin  //* operate only on floats */
-      if (tonumber(p1, @n1) and tonumber(p2, @n2)) then
+      if (tonumber(p1, n1) and tonumber(p2, n2)) then
       begin
         setfltvalue(res, numarith(L, op, n1, n2));
         Exit;
@@ -1321,7 +1321,7 @@ begin
         setivalue(res, intarith(L, op, ivalue(p1), ivalue(p2)));
         Exit;
       end
-      else if (tonumber(p1, @n1) and tonumber(p2, @n2)) then
+      else if (tonumber(p1, n1) and tonumber(p2, n2)) then
       begin
         setfltvalue(res, numarith(L, op, n1, n2));
         Exit;
@@ -1602,7 +1602,7 @@ begin
   begin
     nl := strscan(source, ESC_n);  //* find first new line (if any) */
     addstr(out_, PRE, Length(PRE));  //* add prefix */
-    bufflen := bufflen - Length(PRE + RETS + POS) + 1;  //* save space for prefix+suffix+'\0' */
+    bufflen := bufflen - (Length(PRE + RETS + POS) + 1);  //* save space for prefix+suffix+'\0' */
     if (len < bufflen) and (nl = Nil) then  //* small one-line source? */
       addstr(out_, source, len)  //* keep it */
     else

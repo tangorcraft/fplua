@@ -640,7 +640,7 @@ procedure luaG_opinterror(const L: Plua_State; p1, p2: PTValue; const msg: PChar
 var
   temp: lua_Number;
 begin
-  if (not tonumber(p1, @temp)) then //* first operand is wrong? */
+  if (not tonumber(p1, temp)) then //* first operand is wrong? */
     p2 := p1;  //* now second is wrong */
   luaG_typeerror(L, p2, msg);
 end;
@@ -652,7 +652,7 @@ procedure luaG_tointerror(const L: Plua_State; p1, p2: PTValue);
 var
   temp: lua_Integer;
 begin
-  if (not tointeger(p1, @temp)) then
+  if (not tointeger(p1, temp)) then
     p2 := p1;
   luaG_runerror(L, 'number%s has no integer representation', [varinfo(L, p2)]);
 end;

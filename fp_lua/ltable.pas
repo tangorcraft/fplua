@@ -275,9 +275,9 @@ begin
     while true do  //* check whether 'key' is somewhere in the chain */
     begin
       //* key may be dead already, but it is ok to use it in 'next' */
-      if ((luaV_rawequalobj(gkey(n), key) <> 0) or
-            (ttisdeadkey(gkey(n)) and iscollectable(key) and
-             (deadvalue(gkey(n)) = gcvalue(key)) )) then
+      if luaV_rawequalobj(gkey(n), key)  or
+         ( ttisdeadkey(gkey(n)) and iscollectable(key) and
+          (deadvalue(gkey(n)) = gcvalue(key)) ) then
       begin
         i := cast_int(n - gnode(t, 0));  //* key index in hash table */
         //* hash elements are numbered after array ones */
@@ -748,7 +748,7 @@ begin
     LUA_TNUMINT: Exit( luaH_getint(t, ivalue(key)) );
     LUA_TNIL: Exit( luaO_nilobject );
     LUA_TNUMFLT: begin
-      if (luaV_tointeger(key, @k, 0)) then //* index is int? */
+      if (luaV_tointeger(key, k, 0)) then //* index is int? */
         Exit( luaH_getint(t, k) );  //* use specialized version */
       //* else... */
     end;  //* FALLTHROUGH */
@@ -772,7 +772,7 @@ begin
   if (ttisnil(key)) then luaG_runerror(L, 'table index is nil')
   else if (ttisfloat(key)) then
   begin
-    if (luaV_tointeger(key, @k, 0)) then //* does index fit in an integer? */
+    if (luaV_tointeger(key, k, 0)) then //* does index fit in an integer? */
     begin
       setivalue(@aux, k);
       key := @aux;  //* insert it as an integer */
