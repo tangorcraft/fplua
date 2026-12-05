@@ -1228,9 +1228,788 @@ end;
 ** ===================================================================
 *)
 
-
 procedure luaV_execute(const L: Plua_State);
+label
+  newframe, l_tforloop;
+type
+  { union for temp values of simple types or pointers }
+  temp_simple_u_ = record case Byte of
+    1:(uv: PUpVal);
+    2:(t: PTable);
+    3:(key: PTString);
+    4:(m: lua_Number);
+    5:(res: Boolean);
+    6:(nresults: Integer);
+    7:(aux: Integer);
+    8:(stopnow: Boolean);
+    9:(cb: StkId);
+   10:(last: Cardinal);
+   11:(h: PTable);
+   12:(p: PProto);
+   13:(ncl: PLClosure);
+   14:(n: Integer);
+   15:(j: Integer);
+  end;
+var
+  ci: PCallInfo;
+  cl: PLClosure;
+  k: PTValue;
+  base: StkId;
+  i: Instruction;
+  ra, rb, rc, upval, slot: StkId;
+  a, b, c: Integer;
+
+  tmp, tmp2: temp_simple_u_;
+
+  nb, nc: lua_Number;
+  ib, ic: lua_Integer;
+
+  (*
+  ** some macros for common tasks in 'luaV_execute'
+  *)
+
+  //#define RA_(i) (base+GETARG_A(i))
+  function RA_(): StkId; inline;
+  begin
+    Result := base + GETARG_A(i);
+  end;
+  //#define RB_(i) check_exp(getBMode(GET_OPCODE(i)) == OpArgR, base+GETARG_B(i))
+  function RB_(): StkId; inline;
+  begin
+    lua_assert(getBMode(GET_OPCODE(i)) = OpArgR);
+    Result := base + GETARG_B(i);
+  end;
+  //#define RC_(i) check_exp(getCMode(GET_OPCODE(i)) == OpArgR, base+GETARG_C(i))
+  function RC_(): StkId; inline;
+  begin
+    lua_assert(getCMode(GET_OPCODE(i)) = OpArgR);
+    Result := base + GETARG_C(i);
+  end;
+  //#define RKB(i)        check_exp(getBMode(GET_OPCODE(i)) == OpArgK, \
+  //      ISK(GETARG_B(i)) ? k+INDEXK(GETARG_B(i)) : base+GETARG_B(i))
+  function RKB(): StkId; inline;
+  begin
+    lua_assert(getBMode(GET_OPCODE(i)) = OpArgK);
+    if ISK(GETARG_B(i)) then
+      Result := k + INDEXK(GETARG_B(i))
+    else
+      Result := base + GETARG_B(i);
+  end;
+  //#define RKC(i)        check_exp(getCMode(GET_OPCODE(i)) == OpArgK, \
+  //      ISK(GETARG_C(i)) ? k+INDEXK(GETARG_C(i)) : base+GETARG_C(i))
+  function RKC(): StkId; inline;
+  begin
+    lua_assert(getCMode(GET_OPCODE(i)) = OpArgR);
+    if ISK(GETARG_C(i)) then
+      Result := k + INDEXK(GETARG_C(i))
+    else
+      Result := base + GETARG_C(i);
+  end;
+
+
+  (* execute a jump instruction *)
+  //#define dojump(ci,i,e) \
+  //  { int a = GETARG_A(i); \
+  //    if (a != 0) luaF_close(L, ci^.u.l.base + a - 1); \
+  //    ci^.u.l.savedpc += GETARG_sBx(i) + e; }
+  procedure dojump({dummy}); begin end;
+
+  (* for test instructions, execute the jump instruction that follows it *)
+  //#define donextjump(ci)        { i = *ci^.u.l.savedpc; dojump(ci, i, 1); }
+  procedure donextjump();
+  var
+    a: Integer;
+  begin
+    i := ci^.u.l_savedpc^;
+    a := GETARG_A(i);
+    if (a <> 0) then luaF_close(L, ci^.u.l_base + a - 1);
+    ci^.u.l_savedpc := ci^.u.l_savedpc + (GETARG_sBx(i) + 1);
+  end;
+
+  //#define Protect(x)    { {x;}; base = ci^.u.l.base; }
+  procedure Protect(); inline;
+  begin
+    base := ci^.u.l_base;
+  end;
+
+  //#define checkGC(L,c)  \
+  //      { luaC_condGC(L, L^.top = (c),  /* limit of live values */ \
+  //                         Protect(L^.top = ci^.top));  /* restore top */ \
+  //           luai_threadyield(L); }
+  procedure checkGC(const c: StkId); inline;
+  begin
+    if (L^.l_G^.GCdebt > 0) then
+    begin
+      L^.top := c; //* limit of live values */
+      luaC_step(L);
+      L^.top := ci^.top; //* restore top */
+      base := ci^.u.l_base; //Protect();
+    end;
+    {$if defined(HARDMEMTESTS)}
+    if (L^.l_G^.gcrunning <> 0) then
+    begin
+      L^.top := c; //* limit of live values */
+      luaC_fullgc(L, False);
+      L^.top := ci^.top; //* restore top */
+      base := ci^.u.l_base; //Protect();
+    end;
+    {$endif}
+    luai_threadyield(L);
+  end;
+
+  (* fetch an instruction and prepare its execution *)
+  //#define vmfetch()     { \
+  //  i = *(ci^.u.l.savedpc++); \
+  //  if (L^.hookmask & (LUA_MASKLINE | LUA_MASKCOUNT)) \
+  //    Protect(luaG_traceexec(L)); \
+  //  ra = RA_(i); /* WARNING: any stack reallocation invalidates 'ra' */ \
+  //  lua_assert(base == ci^.u.l.base); \
+  //  lua_assert(base <= L^.top && L^.top < L^.stack + L^.stacksize); \
+  //}
+  procedure vmfetch(); inline;
+  begin
+    i := (ci^.u.l_savedpc)^;
+    inc(ci^.u.l_savedpc);
+    if (L^.hookmask and (LUA_MASKLINE or LUA_MASKCOUNT)) then
+    begin
+      luaG_traceexec(L);
+      base := ci^.u.l_base; //Protect();
+    end;
+    ra := RA_(); //* WARNING: any stack reallocation invalidates 'ra' */
+    lua_assert(base = ci^.u.l_base);
+    lua_assert((base <= L^.top) and (L^.top < (L^.stack + L^.stacksize)));
+  end;
+
+
+  (*
+  ** copy of 'luaV_gettable', but protecting the call to potential
+  ** metamethod (which can reallocate the stack)
+  *)
+  //#define gettableProtected(L,t,k,v)  { const TValue *slot; \
+  //  if (luaV_fastget(L,t,k,slot,luaH_get)) { setobj2s(L, v, slot); } \
+  //  else Protect(luaV_finishget(L,t,k,v,slot)); }
+  procedure gettableProtected({dummy});begin end;
+
+  (* same for 'luaV_settable' *)
+  //#define settableProtected(L,t,k,v) { const TValue *slot; \
+  //  if (!luaV_fastset(L,t,k,slot,luaH_get,v)) \
+  //    Protect(luaV_finishset(L,t,k,v,slot)); }
+  procedure settableProtected({dummy}); begin end;
+
+  procedure tail_call_prep();
+  var
+    nci, oci: PCallInfo;
+    nfunc, ofunc, lim: StkId;
+  begin
+    //* tail call: put called frame (n) in place of caller one (o) */
+    nci := L^.ci;  //* called frame */
+    oci := nci^.previous;  //* caller frame */
+    nfunc := nci^.func;  //* called function */
+    ofunc := oci^.func;  //* caller function */
+    //* last stack slot filled by 'precall' */
+    lim := nci^.u.l_base + getproto(nfunc)^.numparams;
+    //* close all upvalues from previous call */
+    if (cl^.p^.sizep > 0) then luaF_close(L, oci^.u.l_base);
+    //* move new frame into old one */
+    tmp.aux := 0;
+    while (nfunc + tmp.aux) < lim do
+    begin
+      setobjs2s(L, ofunc + tmp.aux, nfunc + tmp.aux);
+      inc(tmp.aux);
+    end;
+    oci^.u.l_base := ofunc + (nci^.u.l_base - nfunc);  //* correct base */
+    L^.top := ofunc + (L^.top - nfunc);  //* correct top */
+    oci^.top := L^.top;
+    oci^.u.l_savedpc := nci^.u.l_savedpc;
+    oci^.callstatus := oci^.callstatus or CIST_TAIL;  //* function was tail called */
+    L^.ci := oci;  //* remove new frame */
+    ci := L^.ci;
+    lua_assert(L^.top = (oci^.u.l_base + getproto(ofunc)^.maxstacksize));
+  end;
+
+  procedure for_loop_int();
+  var
+    step, idx, limit: lua_Integer;
+  begin
+    step := ivalue(ra + 2);
+    idx := intop_add(ivalue(ra), step); //* increment index */
+    limit := ivalue(ra + 1);
+    if (0 < step) then
+      tmp.res := (idx <= limit)
+    else tmp.res := (limit <= idx);
+    if tmp.res then
+    begin
+      ci^.u.l_savedpc := ci^.u.l_savedpc + GETARG_sBx(i);  //* jump back */
+      chgivalue(ra, idx);  //* update internal index... */
+      setivalue(ra + 3, idx);  //* ...and external index */
+    end;
+  end;
+
+  procedure for_loop_num();
+  var
+    step, idx, limit: lua_Number;
+  begin
+    step := fltvalue(ra + 2);
+    idx := luai_numadd(L, fltvalue(ra), step); //* inc. index */
+    limit := fltvalue(ra + 1);
+    if luai_numlt(0, step) then
+      tmp.res := luai_numle(idx, limit)
+    else tmp.res := luai_numle(limit, idx);
+    if (tmp.res) then
+    begin
+      ci^.u.l_savedpc := ci^.u.l_savedpc + GETARG_sBx(i);  //* jump back */
+      chgfltvalue(ra, idx);  //* update internal index... */
+      setfltvalue(ra + 3, idx);  //* ...and external index */
+    end;
+  end;
+
+  procedure for_prep_();
+  var
+    init, plimit, pstep: PTValue;
+    ilimit, initv: lua_Integer;
+    ninit, nlimit, nstep: lua_Number;
+  begin
+    init := ra;
+    plimit := ra + 1;
+    pstep := ra + 2;
+    if (ttisinteger(init) and ttisinteger(pstep) and
+        forlimit(plimit, ilimit, ivalue(pstep), tmp.stopnow)) then
+    begin
+      //* all values are integer */
+      if tmp.stopnow then
+        initv := 0
+      else initv := ivalue(init);
+      setivalue(plimit, ilimit);
+      setivalue(init, intop_sub(initv, ivalue(pstep)));
+    end
+    else   //* try making all values floats */
+    begin
+      if (not tonumber(plimit, nlimit)) then
+        luaG_runerror(L, '"for" limit must be a number');
+      setfltvalue(plimit, nlimit);
+      if (not tonumber(pstep, nstep)) then
+        luaG_runerror(L, '"for" step must be a number');
+      setfltvalue(pstep, nstep);
+      if (not tonumber(init, ninit)) then
+        luaG_runerror(L, '"for" initial value must be a number');
+      setfltvalue(init, luai_numsub(L, ninit, nstep));
+    end;
+    ci^.u.l_savedpc := ci^.u.l_savedpc + GETARG_sBx(i);
+  end;
+
 begin
+  ci := L^.ci;
+  ci^.callstatus := ci^.callstatus or CIST_FRESH;  //* fresh invocation of 'luaV_execute" */
+newframe:  //* reentry point when frame changes (call/return) */
+  lua_assert(ci = L^.ci);
+  cl := clLvalue(ci^.func);  //* local reference to function's closure */
+  k := cl^.p^.k;  //* local reference to function's constant table */
+  base := ci^.u.l_base;  //* local copy of function's base */
+  //* main loop of interpreter */
+  while true do
+  begin
+    vmfetch();
+    case (GET_OPCODE(i)) of
+      OP_MOVE:
+        setobjs2s(L, ra, RB_());
+      OP_LOADK: begin
+        rb := k + GETARG_Bx(i);
+        setobj2s(L, ra, rb);
+      end;
+      OP_LOADKX: begin
+        lua_assert(GET_OPCODE(ci^.u.l_savedpc^) = OP_EXTRAARG);
+        rb := k + GETARG_Ax(ci^.u.l_savedpc^);
+        inc(ci^.u.l_savedpc);
+        setobj2s(L, ra, rb);
+      end;
+      OP_LOADBOOL: begin
+        setbvalue(ra, GETARG_B(i));
+        if (GETARG_C(i) <> 0) then inc(ci^.u.l_savedpc);  //* skip next instruction (if C) */
+      end;
+      OP_LOADNIL: begin
+        b := GETARG_B(i);
+        repeat
+          setnilvalue(ra);
+          inc(ra);
+          if b = 0 then Break;
+          dec(b);
+        until false;
+      end;
+      OP_GETUPVAL: begin
+        b := GETARG_B(i);
+        setobj2s(L, ra, LClosure_upvalsN(cl, b)^.v);
+      end;
+      OP_GETTABUP: begin
+        upval := LClosure_upvalsN(cl, GETARG_B(i))^.v;
+        rc := RKC();
+        if (luaV_fastget_val(L,upval,rc,slot)) then
+          setobj2s(L, ra, slot)
+        else begin
+          luaV_finishget(L,upval,rc,ra,slot);
+          Protect();
+        end;
+      end;
+      OP_GETTABLE: begin
+        rb := RB_();
+        rc := RKC();
+        if (luaV_fastget_val(L,rb,rc,slot)) then
+          setobj2s(L, ra, slot)
+        else begin
+          luaV_finishget(L,rb,rc,ra,slot);
+          Protect();
+        end;
+      end;
+      OP_SETTABUP: begin
+        upval := LClosure_upvalsN(cl,GETARG_A(i))^.v;
+        rb := RKB();
+        rc := RKC();
+        if (not luaV_fastset_val(L,upval,rb,slot,rc)) then
+        begin
+          luaV_finishset(L,upval,rb,rc,slot);
+          Protect();
+        end;
+      end;
+      OP_SETUPVAL: begin
+        tmp.uv := LClosure_upvalsN(cl, GETARG_B(i));
+        setobj(L, tmp.uv^.v, ra);
+        luaC_upvalbarrier(L, tmp.uv);
+      end;
+      OP_SETTABLE: begin
+        rb := RKB();
+        rc := RKC();
+        if (not luaV_fastset_val(L,ra,rb,slot,rc)) then
+        begin
+          luaV_finishset(L,ra,rb,rc,slot);
+          Protect();
+        end;
+      end;
+      OP_NEWTABLE: begin
+        b := GETARG_B(i);
+        c := GETARG_C(i);
+        tmp.t := luaH_new(L);
+        sethvalue(L, ra, tmp.t);
+        if (b <> 0) or (c <> 0) then
+          luaH_resize(L, tmp.t, luaO_fb2int(b), luaO_fb2int(c));
+        checkGC(ra + 1);
+      end;
+      OP_SELF: begin
+        //const TValue *aux; // reusing 'slot' var
+        rb := RB_();
+        rc := RKC();
+        tmp.key := tsvalue(rc);  //* key must be a string */
+        setobjs2s(L, ra + 1, rb);
+        if (luaV_fastget_str(L, rb, tmp.key, slot)) then
+          setobj2s(L, ra, slot)
+        else
+        begin
+          luaV_finishget(L, rb, rc, ra, slot);
+          Protect();
+        end;
+      end;
+      OP_ADD: begin
+        rb := RKB();
+        rc := RKC();
+        if (ttisinteger(rb) and ttisinteger(rc)) then
+        begin
+          ib := ivalue(rb); ic := ivalue(rc);
+          setivalue(ra, intop_add(ib, ic));
+        end
+        else if (tonumber(rb, nb) and tonumber(rc, nc)) then
+          setfltvalue(ra, luai_numadd(L, nb, nc))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_ADD);
+          Protect();
+        end;
+      end;
+      OP_SUB: begin
+        rb := RKB();
+        rc := RKC();
+        if (ttisinteger(rb) and ttisinteger(rc)) then
+        begin
+          ib := ivalue(rb); ic := ivalue(rc);
+          setivalue(ra, intop_sub(ib, ic));
+        end
+        else if (tonumber(rb, nb) and tonumber(rc, nc)) then
+          setfltvalue(ra, luai_numsub(L, nb, nc))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_SUB);
+          Protect();
+        end;
+      end;
+      OP_MUL: begin
+        rb := RKB();
+        rc := RKC();
+        if (ttisinteger(rb) and ttisinteger(rc)) then
+        begin
+          ib := ivalue(rb); ic := ivalue(rc);
+          setivalue(ra, intop_mul(ib, ic));
+        end
+        else if (tonumber(rb, nb) and tonumber(rc, nc)) then
+          setfltvalue(ra, luai_nummul(L, nb, nc))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_MUL);
+          Protect();
+        end;
+      end;
+      OP_DIV: begin  //* float division (always with floats) */
+        rb := RKB();
+        rc := RKC();
+        if (tonumber(rb, nb) and tonumber(rc, nc)) then
+          setfltvalue(ra, luai_numdiv(L, nb, nc))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_DIV);
+          Protect();
+        end;
+      end;
+      OP_BAND: begin
+        rb := RKB();
+        rc := RKC();
+        if (tointeger(rb, ib) and tointeger(rc, ic)) then
+          setivalue(ra, intop_and(ib, ic))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_BAND);
+          Protect();
+        end;
+      end;
+      OP_BOR: begin
+        rb := RKB();
+        rc := RKC();
+        if (tointeger(rb, ib) and tointeger(rc, ic)) then
+          setivalue(ra, intop_or(ib, ic))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_BOR);
+          Protect();
+        end;
+      end;
+      OP_BXOR: begin
+        rb := RKB();
+        rc := RKC();
+        if (tointeger(rb, ib) and tointeger(rc, ic)) then
+          setivalue(ra, intop_xor(ib, ic))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_BXOR);
+          Protect();
+        end;
+      end;
+      OP_SHL: begin
+        rb := RKB();
+        rc := RKC();
+        if (tointeger(rb, ib) and tointeger(rc, ic)) then
+          setivalue(ra, luaV_shiftl(ib, ic))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_SHL);
+          Protect();
+        end;
+      end;
+      OP_SHR: begin
+        rb := RKB();
+        rc := RKC();
+        if (tointeger(rb, ib) and tointeger(rc, ic)) then
+          setivalue(ra, luaV_shiftl(ib, -ic))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_SHR);
+          Protect();
+        end;
+      end;
+      OP_MOD: begin
+        rb := RKB();
+        rc := RKC();
+        if (ttisinteger(rb) and ttisinteger(rc)) then
+        begin
+          ib := ivalue(rb); ic := ivalue(rc);
+          setivalue(ra, luaV_mod(L, ib, ic));
+        end
+        else if (tonumber(rb, nb) and tonumber(rc, nc)) then
+        begin
+          luai_nummod(L, nb, nc, tmp.m);
+          setfltvalue(ra, tmp.m);
+        end
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_MOD);
+          Protect();
+        end;
+      end;
+      OP_IDIV: begin  //* floor division */
+        rb := RKB();
+        rc := RKC();
+        if (ttisinteger(rb) and ttisinteger(rc)) then
+        begin
+          ib := ivalue(rb); ic := ivalue(rc);
+          setivalue(ra, luaV_div(L, ib, ic));
+        end
+        else if (tonumber(rb, nb) and tonumber(rc, nc)) then
+          setfltvalue(ra, luai_numidiv(L, nb, nc))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_IDIV);
+          Protect();
+        end;
+      end;
+      OP_POW: begin
+        rb := RKB();
+        rc := RKC();
+        if (tonumber(rb, nb) and tonumber(rc, nc)) then
+          setfltvalue(ra, luai_numpow(L, nb, nc))
+        else
+        begin
+          luaT_trybinTM(L, rb, rc, ra, TM_POW);
+          Protect();
+        end;
+      end;
+      OP_UNM: begin
+        rb := RB_();
+        if (ttisinteger(rb)) then
+        begin
+          ib := ivalue(rb);
+          setivalue(ra, intop_sub(0, ib));
+        end
+        else if (tonumber(rb, nb)) then
+          setfltvalue(ra, luai_numunm(L, nb))
+        else
+        begin
+          luaT_trybinTM(L, rb, rb, ra, TM_UNM);
+          Protect();
+        end;
+      end;
+      OP_BNOT: begin
+        rb := RB_();
+        if (tointeger(rb, ib)) then
+          setivalue(ra, intop_xor(not l_castS2U(0), ib))
+        else
+        begin
+          luaT_trybinTM(L, rb, rb, ra, TM_BNOT);
+          Protect();
+        end;
+      end;
+      OP_NOT: begin
+        rb := RB_();
+        tmp.res := l_isfalse(rb);  //* next assignment may change this value */
+        setbvalue(ra, ord(tmp.res));
+      end;
+      OP_LEN: begin
+        luaV_objlen(L, ra, RB_());
+        Protect();
+      end;
+      OP_CONCAT: begin
+        b := GETARG_B(i);
+        c := GETARG_C(i);
+        L^.top := base + c + 1;  //* mark the end of concat operands */
+        luaV_concat(L, c - b + 1);
+        Protect();
+        ra := RA_();  //* 'luaV_concat' may invoke TMs and move the stack */
+        rb := base + b;
+        setobjs2s(L, ra, rb);
+        if ra >= rb then
+          checkGC(ra + 1)
+        else checkGC(rb);
+        L^.top := ci^.top;  //* restore top */
+      end;
+      OP_JMP: begin
+        //dojump(ci, i, 0);
+        a := GETARG_A(i);
+        if (a <> 0) then luaF_close(L, ci^.u.l_base + a - 1);
+        ci^.u.l_savedpc := ci^.u.l_savedpc + GETARG_sBx(i);
+      end;
+      OP_EQ: begin
+        rb := RKB();
+        rc := RKC();
+        if (ord(luaV_equalobj(L, rb, rc)) <> GETARG_A(i)) then
+          inc(ci^.u.l_savedpc)
+        else
+          donextjump();
+        Protect();
+      end;
+      OP_LT: begin
+        if (ord(luaV_lessthan(L, RKB(), RKC())) <> GETARG_A(i)) then
+          inc(ci^.u.l_savedpc)
+        else
+          donextjump();
+        Protect();
+      end;
+      OP_LE: begin
+        if (ord(luaV_lessequal(L, RKB(), RKC())) <> GETARG_A(i)) then
+          inc(ci^.u.l_savedpc)
+        else
+          donextjump();
+        Protect();
+      end;
+      OP_TEST: begin
+        if GETARG_C(i) <> 0 then
+          tmp.res := l_isfalse(ra)
+        else tmp.res := not l_isfalse(ra);
+        if tmp.res then
+          inc(ci^.u.l_savedpc)
+        else
+          donextjump();
+      end;
+      OP_TESTSET: begin
+        rb := RB_();
+        if GETARG_C(i) <> 0 then
+          tmp.res := l_isfalse(ra)
+        else tmp.res := not l_isfalse(ra);
+        if tmp.res then
+          inc(ci^.u.l_savedpc)
+        else
+        begin
+          setobjs2s(L, ra, rb);
+          donextjump();
+        end;
+      end;
+      OP_CALL: begin
+        b := GETARG_B(i);
+        tmp.nresults := GETARG_C(i) - 1;
+        if (b <> 0) then L^.top := ra+b;  //* else previous instruction set top */
+        if (luaD_precall(L, ra, tmp.nresults)) then  //* C function? */
+        begin
+          if (tmp.nresults >= 0) then
+            L^.top := ci^.top;  //* adjust results */
+          Protect();  //* update 'base' */
+        end
+        else   //* Lua function */
+        begin
+          ci := L^.ci;
+          goto newframe;  //* restart luaV_execute over new Lua function */
+        end;
+      end;
+      OP_TAILCALL: begin
+        b := GETARG_B(i);
+        if (b <> 0) then L^.top := ra+b;  //* else previous instruction set top */
+        lua_assert((GETARG_C(i) - 1) = LUA_MULTRET);
+        if (luaD_precall(L, ra, LUA_MULTRET)) then  //* C function? */
+          Protect()  //* update 'base' */
+        else
+        begin
+          tail_call_prep();
+          goto newframe;  //* restart luaV_execute over new Lua function */
+        end;
+      end;
+      OP_RETURN: begin
+        b := GETARG_B(i);
+        if (cl^.p^.sizep > 0) then luaF_close(L, base);
+        if b <> 0 then
+          tmp.nresults := b - 1
+        else tmp.nresults := cast_int(L^.top - ra);
+        b := ord(luaD_poscall(L, ci, ra, tmp.nresults));
+        if (ci^.callstatus and CIST_FRESH) <> 0 then //* local 'ci' still from callee */
+          Exit  //* external invocation: return */
+        else   //* invocation via reentry: continue execution */
+        begin
+          ci := L^.ci;
+          if (b <> 0) then L^.top := ci^.top;
+          lua_assert(isLua(ci));
+          lua_assert(GET_OPCODE((ci^.u.l_savedpc - 1)^) = OP_CALL);
+          goto newframe;  //* restart luaV_execute over new Lua function */
+        end;
+      end;
+      OP_FORLOOP: begin
+        if (ttisinteger(ra)) then  //* integer loop? */
+          for_loop_int()
+        else   //* floating loop */
+          for_loop_num();
+      end;
+      OP_FORPREP: begin
+        for_prep_();
+      end;
+      OP_TFORCALL: begin
+        tmp.cb := ra + 3;  //* call base */
+        setobjs2s(L, tmp.cb+2, ra+2);
+        setobjs2s(L, tmp.cb+1, ra+1);
+        setobjs2s(L, tmp.cb, ra);
+        L^.top := tmp.cb + 3;  //* func. + 2 args (state and index) */
+        luaD_call(L, tmp.cb, GETARG_C(i));
+        Protect();
+        L^.top := ci^.top;
+        i := (ci^.u.l_savedpc)^;  //* go to next instruction */
+        inc(ci^.u.l_savedpc);
+        ra := RA_();
+        lua_assert(GET_OPCODE(i) = OP_TFORLOOP);
+        goto l_tforloop;
+      end;
+      OP_TFORLOOP: begin
+        l_tforloop:
+        if (not ttisnil(ra + 1)) then  //* continue loop? */
+        begin
+          setobjs2s(L, ra, ra + 1);  //* save control variable */
+          ci^.u.l_savedpc := ci^.u.l_savedpc + GETARG_sBx(i);  //* jump back */
+        end;
+      end;
+      OP_SETLIST: begin
+        b := GETARG_B(i); // renamed 'n' -> 'b' to reuse b
+        c := GETARG_C(i);
+        // to not mix which tmp to use
+        //tmp.last;
+        //tmp2.h;
+        if (b = 0) then b := cast_int(L^.top - ra) - 1;
+        if (c = 0) then
+        begin
+          lua_assert(GET_OPCODE(ci^.u.l_savedpc^) = OP_EXTRAARG);
+          c := GETARG_Ax(ci^.u.l_savedpc^);
+          inc(ci^.u.l_savedpc);
+        end;
+        tmp2.h := hvalue(ra);
+        tmp.last := ((c-1)*LFIELDS_PER_FLUSH) + b;
+        if (tmp.last > tmp2.h^.sizearray) then //* needs more space? */
+          luaH_resizearray(L, tmp2.h, tmp.last);  //* preallocate it at once */
+        while (b > 0) do
+        begin
+          slot := ra+b; // renamed 'val' -> 'slot' to reuse slot
+          luaH_setint(L, tmp2.h, tmp.last, slot);
+          dec(tmp.last);
+          luaC_barrierback(L, tmp2.h, slot);
+          dec(b);
+        end;
+        L^.top := ci^.top;  //* correct top (in case of previous open call) */
+      end;
+      OP_CLOSURE: begin
+        tmp.p := cl^.p^.p[GETARG_Bx(i)];
+        tmp2.ncl := getcached(tmp.p, @cl^.upvals_0, base);  //* cached closure */
+        if (tmp2.ncl = Nil) then //* no match? */
+          pushclosure(L, tmp.p, @cl^.upvals_0, base, ra)  //* create a new one */
+        else
+          setclLvalue(L, ra, tmp2.ncl);  //* push cashed closure */
+        checkGC(ra + 1);
+      end;
+      OP_VARARG: begin
+        b := GETARG_B(i) - 1;  //* required results */
+        //tmp.j; // to not mix which tmp to use
+        tmp2.n := cast_int(base - ci^.func) - cl^.p^.numparams - 1;
+        if (tmp2.n < 0) then //* less arguments than parameters? */
+          tmp2.n := 0;  //* no vararg arguments */
+        if (b < 0) then  //* B == 0? */
+        begin
+          b := tmp2.n;  //* get all var. arguments */
+          luaD_checkstack(L, tmp2.n);
+          Protect();
+          ra := RA_();  //* previous call may change the stack */
+          L^.top := ra + tmp2.n;
+        end;
+        tmp.j := 0;
+        while (tmp.j < b) and (tmp.j < tmp2.n) do
+        begin
+          setobjs2s(L, ra + tmp.j, base - tmp2.n + tmp.j);
+          inc(tmp.j);
+        end;
+        while (tmp.j < b) do //* complete required results with nil */
+        begin
+          setnilvalue(ra + tmp.j);
+          inc(tmp.j);
+        end;
+      end;
+      OP_EXTRAARG: begin
+        lua_assert(0);
+      end;
+    end;
+  end;
 end;
 
 (* =================================================================== *)

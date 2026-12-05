@@ -670,18 +670,18 @@ uses
 
 function l_floor(const x: Single): Single;
 begin
-  Result := Int(x);
+  Result := Int(x) - ord(Frac(x) < 0);
 end;
 
 function l_floor(const x: Double): Double;
 begin
-  Result := Int(x);
+  Result := Int(x) - ord(Frac(x) < 0);
 end;
 
 {$ifdef SUPPORT_EXTENDED}
 function l_floor(const x: Extended): Extended;
 begin
-  Result := Int(x);
+  Result := Int(x) - ord(Frac(x) < 0);
 end;
 {$endif SUPPORT_EXTENDED}
 
