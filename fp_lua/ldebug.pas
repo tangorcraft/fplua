@@ -565,13 +565,15 @@ var
   i: Integer;
 begin
   c := ci_func(ci);
-  for i := 0 to c^.header.nupvalues - 1 do
+  i := 0;
+  while i < c^.header.nupvalues do
   begin
     if (LClosure_upvalsN(c, i)^.v = o) then
     begin
       name := upvalname(c^.p, i);
       Exit('upvalue');
     end;
+    inc(i);
   end;
   Result := Nil;
 end;

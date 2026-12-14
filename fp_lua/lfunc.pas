@@ -140,13 +140,15 @@ var
   i: Integer;
   uv: PUpVal;
 begin
-  for i := 0 to cl^.header.nupvalues-1 do
+  i := 0;
+  while i < cl^.header.nupvalues do
   begin
     uv := luaM_new(L, sizeof(UpVal));
     uv^.refcount := 1;
     uv^.v := @uv^.u_value;  //* make it closed */
     setnilvalue(uv^.v);
     LClosure_upvals(cl)[i] := uv;
+    inc(i);
   end;
 end;
 

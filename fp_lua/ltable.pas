@@ -423,8 +423,12 @@ var
   i: Cardinal;
 begin
   luaM_reallocvector(L, t^.array_, t^.sizearray, size, sizeof(TValue));
-  for i := t^.sizearray to size-1 do
-     setnilvalue(@t^.array_[i]);
+  i := t^.sizearray;
+  while i < size do
+  begin
+    setnilvalue(@t^.array_[i]);
+    inc(i);
+  end;
   t^.sizearray := size;
 end;
 
@@ -448,12 +452,14 @@ begin
       luaG_runerror(L, 'table overflow');
     size := 1 shl lsize;//twoto(lsize);
     t^.node_ := luaM_newvector(L, size, sizeof(Node));
-    for i := 0 to Integer(size)-1 do
+    i := 0;
+    while i < size do
     begin
       n := gnode(t, i);
       n^.i_key.nk.next := 0;//gnext(n) = 0;
       setnilvalue(wgkey(n));
       setnilvalue(gval(n));
+      inc(i);
     end;
     t^.lsizenode := cast_byte(lsize);
     t^.lastfree := gnode(t, size);  //* all positions are free */
@@ -874,10 +880,12 @@ begin
   begin
     t^.sizearray := nasize;
     //* re-insert elements from vanishing slice */
-    for i := nasize to oldasize-1 do
+    i := nasize;
+    while i < oldasize do
     begin
       if (not ttisnil(@t^.array_[i])) then
         luaH_setint(L, t, i + 1, @t^.array_[i]);
+      inc(i);
     end;
     //* shrink array_ */
     luaM_reallocvector(L, t^.array_, oldasize, nasize, sizeof(TValue));

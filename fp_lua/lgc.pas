@@ -748,13 +748,15 @@ begin
   hasww := False;  //* true if table has entry "white-key ^. white-value" */
   limit := gnodelast(h);
   //* traverse array part */
-  for i := 0 to h^.sizearray-1 do
+  i := 0;
+  while i < h^.sizearray do
   begin
     if (valiswhite(@h^.array_[i])) then
     begin
       marked := True;
       reallymarkobject(g, gcvalue(@h^.array_[i]));
     end;
+    inc(i);
   end;
   //* traverse hash part */
   n := gnode(h, 0);
@@ -794,8 +796,12 @@ var
   i: Cardinal;
 begin
   limit := gnodelast(h);
-  for i := 0 to h^.sizearray-1 do  //* traverse array part */
+  i := 0;
+  while i < h^.sizearray do  //* traverse array part */
+  begin
     markvalue(g, @h^.array_[i]);
+    inc(i);
+  end;
   n := gnode(h, 0);
   while (n < limit) do  //* traverse hash part */
   begin
@@ -883,8 +889,12 @@ function traverseCclosure(const g: Pglobal_State; const cl: PCClosure): lu_mem;
 var
   i: Integer;
 begin
-  for i := 0 to cl^.header.nupvalues-1 do //* mark its upvalues */
+  i := 0;
+  while i < cl^.header.nupvalues do //* mark its upvalues */
+  begin
     markvalue(g, CClosure_upvalueN(cl, i));
+    inc(i);
+  end;
   Result := sizeCclosure(cl^.header.nupvalues);
 end;
 
@@ -901,7 +911,8 @@ var
   uv: PUpVal;
 begin
   markobjectN(g, cl^.p);  //* mark its prototype */
-  for i := 0 to cl^.header.nupvalues-1 do  //* mark its upvalues */
+  i := 0;
+  while i < cl^.header.nupvalues do  //* mark its upvalues */
   begin
     uv := LClosure_upvalsN(cl, i);
     if (uv <> Nil) then
@@ -911,6 +922,7 @@ begin
       else
         markvalue(g, uv^.v);
     end;
+    inc(i);
   end;
   Result := sizeLclosure(cl^.header.nupvalues);
 end;
@@ -1092,11 +1104,13 @@ begin
   begin
     h := gco2t(l);
     limit := gnodelast(h);
-    for i := 0 to h^.sizearray-1 do
+    i := 0;
+    while i < h^.sizearray do
     begin
       o := @h^.array_[i];
       if (iscleared(g, o)) then //* value was collected? */
         setnilvalue(o);  //* remove value */
+      inc(i);
     end;
     n := gnode(h, 0);
     while (n < limit) do
@@ -1118,11 +1132,13 @@ var
   i: Integer;
   uv: PUpVal;
 begin
-  for i := 0 to cl^.header.nupvalues-1 do
+  i := 0;
+  while i < cl^.header.nupvalues do
   begin
     uv := LClosure_upvalsN(cl, i);
     if (uv <> nil) then
       luaC_upvdeccount(L, uv);
+    inc(i);
   end;
   luaM_freemem(L, cl, sizeLclosure(cl^.header.nupvalues));
 end;

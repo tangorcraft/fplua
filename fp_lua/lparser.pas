@@ -303,10 +303,12 @@ var
   up: PUpvaldesc;
 begin
   up := fs^.f^.upvalues;
-  for i := 0 to fs^.nups-1 do
+  i := 0;
+  while i < fs^.nups do
   begin
     if (eqstr(up[i].name, name)) then
       Exit(i);
+    inc(i);
   end;
   Result := -1;  //* not found */
 end;
@@ -342,8 +344,10 @@ function searchvar(const fs: PFuncState; const n: PTString): Integer;
 var
   i: Integer;
 begin
-  for i := fs^.nactvar - 1 downto 0 do
+  i := fs^.nactvar;
+  while i > 0 do
   begin
+    dec(i);
     if (eqstr(n, getlocvar(fs, i)^.varname)) then
       Exit(i);
   end;

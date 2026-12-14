@@ -1143,7 +1143,8 @@ end;
 //        (check_exp((size&(size-1))==0, (cast(int, (s) & ((size)-1)))))
 function lmod(const s, size: Cardinal): Cardinal;
 begin
-  Result := check_exp((size and (size-1)) = 0, s and (size-1));
+  lua_assert((size and (size-1)) = 0);
+  Result := s and (size-1);
 end;
 
 //#define twoto(x)        (1<<(x))

@@ -26,14 +26,18 @@ function strspn(const str1: PChar; const str2_set: Tchar_set): SizeUInt;
 function strerror(const err: integer): PChar;
 function errno: Integer;
 
+function lua_stdin_is_tty(): Boolean;
+
 type
-  fplua_Handle_Type = (ht_invalid, ht_file, ht_console, ht_pipe, ht_socket, ht_unk);
+  fplua_Handle_Type = ShortInt;
   fplua_FileRec = record
     h: THandle;
     htype: fplua_Handle_Type;
+    flags: Byte;
+    size: Word;
+    pRead: Integer; // index of first unread byte in buffer
+    nRead: Integer; // number of unread bytes in buffer
     last_err: Integer;
-    index: Integer;
-    flags: Cardinal;
   end;
   pFile = ^fplua_FileRec;
 
@@ -43,17 +47,20 @@ function pStdErr: pFile;
 
 function getc(const f: pFile): Integer;
 function fEof(const f: pFile): Boolean;
-function fRead(const f: pFile; var Buf; const count: Integer): Integer;
+function fRead(const f: pFile; Buf: Pointer; count: Integer): Integer;
 function fopen(const fn, mode: PChar): pFile;
 function freopen(const fn, mode: PChar; var f: pFile): pFile;
 procedure fclose(var f: pFile);
 function ferror(const f: pFile): Integer;
 
+function fgets(s: PChar; count: Integer; const stream: pFile): PChar;
+
 implementation
 
 uses
   {$ifdef MSWINDOWS}Windows,{$endif}
-  SysUtils;
+  {$ifdef UNIX}unistd,{$endif}
+  SysUtils, lctype;
 
 procedure memcpy(const dest, source: Pointer; const count: SizeUInt);
 begin
@@ -71,7 +78,7 @@ ThreadVar
 Var
 {$endif FPC_HAS_FEATURE_THREADING}
   last_error: String;
-  fpStdIn, fpStdOut, fpStdErr: fplua_FileRec;
+  fpStdIn, fpStdOut, fpStdErr: pFile;
 
 function strpbrk(const dest: PChar; const breakset: PChar): PChar;
 begin
@@ -130,18 +137,152 @@ begin
   Result := GetLastOSError;
 end;
 
-const
-  pFile_arr_step = 8;
+//#if !defined(lua_stdin_is_tty)  /* { */
 
+//#if defined(LUA_USE_POSIX)      /* { */
+
+//#include <unistd.h>
+//#define lua_stdin_is_tty()      isatty(0)
+
+//#elif defined(LUA_USE_WINDOWS)  /* }{ */
+
+//#include <io.h>
+//#include <windows.h>
+
+//#define lua_stdin_is_tty()      _isatty(_fileno(stdin))
+
+//#else                           /* }{ */
+
+(* ISO C definition *)
+//#define lua_stdin_is_tty()      1  /* assume stdin is a tty */
+
+//#endif                          /* } */
+
+//#endif                          /* } */
+function lua_stdin_is_tty(): Boolean;
+{$IFDEF MSWINDOWS}
+var
+  mode: DWORD;
+{$ENDIF}
+begin
+  {$IF DEFINED(MSWINDOWS)}
+  Result := (GetFileType(StdInputHandle) = FILE_TYPE_CHAR) and GetConsoleMode(StdInputHandle, mode);
+  {$ELSEIF DEFINED(UNIX)}
+  Result := isatty(STDIN_FILENO) <> 0;
+  {$ELSE}
+  Result := True; //* assume stdin is a tty */
+  {$ENDIF}
+end;
+
+const
+  ht_invalid = 0;
+  ht_file = 1;
+  ht_console = 2;
+  ht_pipe = 3;
+  ht_socket = 4;
+  ht_unk = -1;
   pFile_MODE_BINARY = $01;
   pFile_MODE_APPEND = $02;
   pFile_STD_HANDLE  = $04;
 
+  FILE_BUFF_MIN = 8;
+
+function new_pfile(buff_size: Word): pFile;
+begin
+  if buff_size < FILE_BUFF_MIN then
+    buff_size := FILE_BUFF_MIN
+  else if (buff_size and 7) <> 0 then // not evenly divisible by 8
+    buff_size := (buff_size and $FFF8) + 8;
+  Result := GetMem(sizeof(fplua_FileRec) + buff_size);
+  Result^.h := THandle(-1);
+  Result^.size := buff_size;
+  Result^.htype := ht_invalid;
+  Result^.last_err := 0;
+  Result^.pRead := 0;
+  Result^.nRead := 0;
+end;
+
+procedure free_pfile(const f: pFile);
+begin
+  Freemem(f, f^.size);
+end;
+
+function pfile_buff_offset(const f: pFile; const offset: Integer = 0): Pointer;
+begin
+  Result := Pointer(f) + sizeof(fplua_FileRec) + offset;
+end;
+
+function pfile_buff_read(var f: fplua_FileRec; var dest: Pointer; var count: Integer): Integer;
 var
-  pFile_list: array of pFile;
-  pFile_list_CS: system.TRTLCriticalSection;
-  pFile_count,
-  pFile_capacity: Integer;
+  buff: PByte;
+  n: Integer;
+begin
+  Result := 0;
+  n := f.nRead;
+  if n > count then
+    n := count;
+  if n > 0 then // have something to read
+  begin
+    buff := PByte(@f) + sizeof(fplua_FileRec) + f.pRead;
+    memcpy(dest, buff, n);
+    inc(Result, n);
+    dec(count, n);
+    inc(dest, n);
+    inc(f.pRead, n);
+    dec(f.nRead, n);
+  end;
+end;
+
+procedure pfile_buff_read_char(var f: fplua_FileRec; var dest: Char);
+var
+  buff: Pointer;
+  n: Integer;
+begin
+  buff := @dest;
+  n := sizeof(char);
+  pfile_buff_read(f, buff, n);
+end;
+
+function pfile_buff_step_back(var f: fplua_FileRec; const count: Integer): Boolean;
+begin
+  Result := f.pRead >= count;
+  if Result then
+  begin
+    dec(f.pRead, count);
+    inc(f.nRead, count);
+  end;
+end;
+
+function pfile_buff_can_read(const f: pFile; const wait_for_data: Boolean = false): Boolean;
+var
+  buff: Pointer;
+{$ifdef MSWINDOWS}
+  nr: DWORD;
+{$endif}
+begin
+  Result := f^.nRead > 0;
+  if Result or (fEof(f) and not wait_for_data) then
+    Exit;
+  f^.pRead := 0;
+  f^.nRead := 0;
+  buff := Pointer(f) + sizeof(fplua_FileRec);
+
+  {$ifdef MSWINDOWS}
+  if (f^.last_err <> 0) then
+    Exit;
+  if ReadFile(f^.h, buff^, f^.size, nr, nil) then
+  begin
+    if nr > 0 then
+      f^.nRead := nr
+    else // readfile return true but bytes read = 0 means EOF
+      f^.last_err := ERROR_HANDLE_EOF;
+  end
+  else
+    f^.last_err := GetLastError();
+  {$endif}
+
+  Result := f^.nRead > 0;
+end;
 
 function HandleType(const h: THandle): fplua_Handle_Type;
 begin
@@ -163,41 +304,41 @@ end;
 
 function pStdIn: pFile;
 begin
-  fpStdIn.h := StdInputHandle;
-  fpStdIn.htype := HandleType(fpStdIn.h);
-  fpStdIn.last_err := 0;
-  fpStdIn.flags := pFile_STD_HANDLE;
-  Result := @fpStdIn;
+  if fpStdIn = nil then
+  begin
+    fpStdIn := new_pfile(128);
+    fpStdIn^.h := StdInputHandle;
+    fpStdIn^.htype := HandleType(fpStdIn^.h);
+    fpStdIn^.last_err := 0;
+    fpStdIn^.flags := pFile_STD_HANDLE;
+  end;
+  Result := fpStdIn;
 end;
 
 function pStdOut: pFile;
 begin
-  fpStdOut.h := StdOutputHandle;
-  fpStdOut.htype := HandleType(fpStdIn.h);
-  fpStdOut.last_err := 0;
-  fpStdOut.flags := pFile_STD_HANDLE;
-  Result := @fpStdOut;
+  if fpStdOut = nil then
+  begin
+    fpStdOut := new_pfile(0);
+    fpStdOut^.h := StdOutputHandle;
+    fpStdOut^.htype := HandleType(fpStdOut^.h);
+    fpStdOut^.last_err := 0;
+    fpStdOut^.flags := pFile_STD_HANDLE;
+  end;
+  Result := fpStdOut;
 end;
 
 function pStdErr: pFile;
 begin
-  fpStdErr.h := StdErrorHandle;
-  fpStdErr.htype := HandleType(fpStdIn.h);
-  fpStdErr.last_err := 0;
-  fpStdErr.flags := pFile_STD_HANDLE;
+  if fpStdErr = nil then
+  begin
+    fpStdErr := new_pfile(0);
+    fpStdErr^.h := StdErrorHandle;
+    fpStdErr^.htype := HandleType(fpStdErr^.h);
+    fpStdErr^.last_err := 0;
+    fpStdErr^.flags := pFile_STD_HANDLE;
+  end;
   Result := @fpStdErr;
-end;
-
-function getc(const f: pFile): Integer;
-var
-  c: Char;
-begin
-  if fEof(f) then
-    Exit(EOF);
-  Result := fread(f, c, sizeof(c));
-  if Result = 0 then
-    Exit(EOF);
-  Result := ord(c);
 end;
 
 {$ifdef MSWINDOWS}
@@ -259,96 +400,20 @@ begin
     else
       Result := True;
   end;
+  if not Result and (f^.last_err = ERROR_HANDLE_EOF) then
+    f^.last_err := 0;
   {$endif}
 end;
 
-function fRead(const f: pFile; var Buf; const count: Integer): Integer;
-{$ifdef MSWINDOWS}
-var
-  nr: DWORD;
-{$endif}
+function fRead(const f: pFile; Buf: Pointer; count: Integer): Integer;
 begin
-  {$ifdef MSWINDOWS}
-  if f^.last_err <> 0 then
-    Exit(0);
-  if ReadFile(f^.h, Buf, count, nr, nil) then
+  Result := 0;
+  while pfile_buff_can_read(f, True) do
   begin
-    if nr > 0 then
-      f^.last_err := 0
-    else // readfile return true but bytes read = 0 means EOF
-      f^.last_err := ERROR_HANDLE_EOF;
-    Result := nr;
-  end
-  else
-  begin
-    Result := 0;
-    f^.last_err := GetLastError();
+    Result := Result + pfile_buff_read(f^, Buf, count);
+    if count = 0 then
+      Exit;
   end;
-  {$endif}
-end;
-
-procedure pfile_lock();
-begin
-  system.EnterCriticalSection(pFile_list_CS);
-end;
-
-procedure pfile_unlock();
-begin
-  system.LeaveCriticalSection(pFile_list_CS);
-end;
-
-function new_pfile(): pFile;
-begin
-  pfile_lock();
-  New(Result);
-  if Result <> nil then
-  begin
-    if pFile_capacity <= (pFile_count + 1) then
-    begin
-      inc(pFile_capacity, pFile_arr_step);
-      SetLength(pFile_list, pFile_capacity);
-    end;
-    Result^.h := feInvalidHandle;
-    Result^.htype := ht_invalid;
-    Result^.last_err := 0;
-    Result^.index := pFile_count;
-    Result^.flags := 0;
-    pFile_list[pFile_count] := Result;
-    inc(pFile_count);
-  end;
-  pfile_unlock();
-end;
-
-function find_pfile_index(const f: pFile): Integer;
-var
-  i: Integer;
-begin
-  for i := 0 to pFile_count - 1 do
-    if pFile_list[i] = f then
-      Exit(i);
-  Result := -1;
-end;
-
-procedure dispose_pfile(var f: pFile);
-var
-  idx: Integer;
-begin
-  pfile_lock();
-  idx := f^.index;
-  if (idx >= pFile_count) or (pFile_list[idx] <> f) then // should never happen, but check anyway
-    idx := find_pfile_index(f);
-  if idx <> -1 then
-  begin
-    dec(pFile_count);
-    if idx <> pFile_count then // move last entry to idx
-    begin
-      pFile_list[idx] := pFile_list[pFile_count];
-      pFile_list[idx]^.index := idx;
-    end;
-  end;
-  pfile_unlock();
-  Dispose(f);
-  f := nil;
 end;
 
 function fopen(const fn, mode: PChar): pFile;
@@ -390,7 +455,7 @@ begin
   h := CreateFile(fn, acc, FILE_SHARE_READ or FILE_SHARE_WRITE, nil, disp, FILE_ATTRIBUTE_NORMAL, 0);
   if h <> INVALID_HANDLE_VALUE then
   begin
-    Result := new_pfile();
+    Result := new_pfile(128);
     Result^.h := h;
     Result^.htype := HandleType(h);
     Result^.flags := flags;
@@ -410,15 +475,14 @@ end;
 
 procedure fclose(var f: pFile);
 begin
-  if (f^.flags and pFile_STD_HANDLE) <> 0 then
-  begin // do not close/dispose stdin/out/err handles
-    f := nil;
-    Exit;
+  if (f^.flags and pFile_STD_HANDLE) = 0 then
+  begin // only close handle when not stdin/out/err handles
+    {$ifdef MSWINDOWS}
+    CloseHandle(f^.h);
+    {$endif}
+    free_pfile(f);
   end;
-  {$ifdef MSWINDOWS}
-  CloseHandle(f^.h);
-  {$endif}
-  dispose_pfile(f);
+  f := nil;
 end;
 
 function ferror(const f: pFile): Integer;
@@ -426,17 +490,67 @@ begin
   Result := f^.last_err;
 end;
 
-initialization
-  pFile_count := 0;
-  pFile_capacity := pFile_arr_step;
-  SetLength(pFile_list, pFile_count);
-  InitCriticalSection(pFile_list_CS);
-finalization
-  DoneCriticalSection(pFile_list_CS);
-  while pFile_count > 0 do
+function getc(const f: pFile): Integer;
+var
+  c: Char;
+  buff: PChar;
+  n: Integer;
+begin
+  if pfile_buff_can_read(f) then
   begin
-    Dec(pFile_count);
-    Dispose(pFile_list[pFile_count]);
+    buff := @c;
+    n := sizeof(char);
+    pfile_buff_read(f^, buff, n);
+    Result := ord(c);
+  end
+  else
+    Result := EOF;
+end;
+
+function fgets(s: PChar; count: Integer; const stream: pFile): PChar;
+var
+  c: Char;
+begin
+  Result := s;
+  dec(count); // reserve for '\0'
+  while (count > 0) and pfile_buff_can_read(stream, True) do
+  begin
+    pfile_buff_read_char(stream^, c); // must succeed after pfile_buff_can_read returned true
+    {$ifdef MSWINDOWS}
+    if (c = ESC_r) and ((stream^.flags and pFile_MODE_BINARY) = 0) then // text mode convert \r\n to \n when reading
+    begin
+      if pfile_buff_can_read(stream) then
+      begin
+        pfile_buff_read_char(stream^, c);
+        if c <> ESC_n then // no \n after \r?
+        begin
+          s^ := ESC_r; // put skipped \r into result
+          Inc(s);
+          dec(count);
+        end;
+        // else \r skipped, go normal route to put \n into result
+      end;
+      // nothing left to read, so no \n after \r, put \r into result
+    end;
+    {$endif}
+    s^ := c;
+    Inc(s);
+    dec(count);
+    if (c = ESC_n) then
+      Break;
   end;
+  s^ := #0;
+  if (stream^.last_err <> 0) or (Result = s) then // error or nothing been read
+    Result := Nil;
+end;
+
+initialization
+finalization
+  if pStdIn <> nil then
+    free_pfile(pStdIn);
+  if pStdOut <> nil then
+    free_pfile(pStdOut);
+  if pStdErr <> nil then
+    free_pfile(pStdErr);
 end.
 

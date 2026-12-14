@@ -227,6 +227,7 @@ var
 begin
   h := luai_makeseed();
   p := 0;
+  buff := @buff_[0];
   addbuff(buff, p, L);  //* heap variable */
   addbuff(buff, p, @h);  //* local variable */
   addbuff(buff, p, luaO_nilobject);  //* global variable */

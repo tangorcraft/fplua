@@ -933,7 +933,7 @@ begin
        'getF' called 'fread', it might still wait for user input.
        The next check avoids this problem. *)
     if (fEof(lf^.f)) then Exit(Nil);
-    size := fRead(lf^.f, lf^.buff[0], sizeof(lf^.buff)); //* read block */
+    size := fRead(lf^.f, @lf^.buff[0], sizeof(lf^.buff)); //* read block */
   end;
   Result := @(lf^.buff[0]);
 end;
