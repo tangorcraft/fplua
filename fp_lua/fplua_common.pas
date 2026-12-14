@@ -818,16 +818,34 @@ end;
 procedure lua_assert(const c: Boolean);
 begin
   {$ifdef FPLUA_ASSERT}
-  if Assigned(fplua_assert) then
-    fplua_assert(c);
+  if not c then
+  begin
+    if Assigned(fplua_assert) then
+      fplua_assert(c)
+    else raise EAssertionFailed.Create('fp-lua assert') at
+    {$IFDEF FPC}
+    get_caller_addr(get_frame);
+    {$else Delphi}
+    ReturnAddress;
+    {$endif}
+  end;
   {$endif}
 end;
 
 procedure lua_longassert(const c: Boolean);
 begin
   {$ifdef FPLUA_ASSERT}
-  if Assigned(fplua_assert) then
-    fplua_assert(c);
+  if not c then
+  begin
+    if Assigned(fplua_assert) then
+      fplua_assert(c)
+    else raise EAssertionFailed.Create('fp-lua assert') at
+    {$IFDEF FPC}
+    get_caller_addr(get_frame);
+    {$else Delphi}
+    ReturnAddress;
+    {$endif}
+  end;
   {$endif}
 end;
 

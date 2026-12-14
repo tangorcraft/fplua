@@ -76,57 +76,57 @@ uses
 
 function luaopen_base(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_coroutine(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_table(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_io(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_os(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_string(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_utf8(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_bit32(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_math(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_debug(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 function luaopen_package(const L: Plua_State): Integer;
 begin
-
+  Result := 0;
 end;
 
 (*

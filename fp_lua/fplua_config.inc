@@ -40,7 +40,7 @@
 @@ FPLUA_ASSERT enable internal assertions for in-house debugging.
 ** Set fplua_assert callback procedure variable from fplua_common.
 *)
-{-$define FPLUA_ASSERT}
+{$define FPLUA_ASSERT}
 
 (*
 @@ LUA_USE_APICHECK turns on several consistency checks on the C API.
