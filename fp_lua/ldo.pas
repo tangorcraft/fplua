@@ -27,7 +27,7 @@ const
 //#define luaD_checkstackaux(L,n,pre,pos)  \
 //      if (L->stack_last - L->top <= (n)) \
 //        { pre; luaD_growstack(L, n); pos; } else { condmovestack(L,pre,pos); }
-procedure luaD_checkstackaux(const L: Plua_State); // stub declaration, this macro need to be unwrapped
+procedure luaD_checkstackaux(); // stub declaration, this macro need to be unwrapped
 
 (* In general, 'pre'/'pos' are empty (nothing to save) *)
 //#define luaD_checkstack(L,n)    luaD_checkstackaux(L,n,(void)0,(void)0)
@@ -43,7 +43,7 @@ function restorestack(const L: Plua_State; const n: PtrInt): PTValue;
 type
   Pfunc = procedure (const L: Plua_State; const ud: Pointer);
 
-{ TODO
+{
 LUAI_FUNC int luaD_protectedparser (lua_State *L, ZIO *z, const char *name,
                                                   const char *mode);
 LUAI_FUNC void luaD_hook (lua_State *L, int event, int line);
@@ -525,7 +525,7 @@ begin
 end;
 
 
-procedure luaD_checkstackaux(const L: Plua_State);
+procedure luaD_checkstackaux();
 begin
 
 end;

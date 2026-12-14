@@ -212,7 +212,6 @@ procedure sethvalue(const L: Plua_State; const o: PTValue; const x: PTable);
 procedure setdeadvalue(const obj: PTValue);
 
 
-// TODO maybe need overloaded versions
 procedure setobj(const L: Plua_State; const obj1, obj2: PTValue);
 
 
@@ -312,7 +311,7 @@ const
 const
   UTF8BUFFSZ    = 8;
 
-{ TODO
+{
 LUAI_FUNC int luaO_int2fb (unsigned int x);
 LUAI_FUNC int luaO_fb2int (int x);
 LUAI_FUNC int luaO_utf8esc (char *buff, unsigned long x);

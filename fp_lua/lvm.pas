@@ -103,8 +103,8 @@ function luaV_fastset_str(const L: Plua_State; const t: PTValue; const k: PTStri
   out slot: PTValue; const v: StkId): Boolean;
 
 
-function luaV_settable(const L: Plua_State; const t: PTValue; const k: PTValue;
-  const v: StkId): Boolean;
+procedure luaV_settable(const L: Plua_State; const t: PTValue; const k: PTValue;
+  const v: StkId);
 
 
 
@@ -144,7 +144,7 @@ procedure luaV_objlen(const L: Plua_State; const ra: StkId; const rb: PTValue);
 implementation
 
 uses
-  Math, SysUtils, fp_lua, fplua_sysutils, lctype,
+  SysUtils, fp_lua, fplua_sysutils, lctype,
   ldebug, ldo, lfunc, lgc, lobject, lopcodes, lstate, lstring, ltable, ltm;
 
 
@@ -716,8 +716,8 @@ end;
 //#define luaV_settable(L,t,k,v) { const TValue *slot; \
 //  if (!luaV_fastset(L,t,k,slot,luaH_get,v)) \
 //    luaV_finishset(L,t,k,v,slot); }
-function luaV_settable(const L: Plua_State; const t: PTValue; const k: PTValue;
-  const v: StkId): Boolean;
+procedure luaV_settable(const L: Plua_State; const t: PTValue; const k: PTValue;
+  const v: StkId);
 var
   slot: PTValue;
 begin
@@ -1148,8 +1148,6 @@ end;
 ** about luaV_div.)
 *)
 function luaV_mod(const L: Plua_State; const m, n: lua_Integer): lua_Integer;
-var
-  r: lua_Integer;
 begin
   if (l_castS2U(n) + 1) <= 1 then //* special cases: -1 or 0 */
   begin

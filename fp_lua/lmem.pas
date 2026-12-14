@@ -49,13 +49,13 @@ procedure luaM_growvector(const L: Plua_State; var v: Pointer; const nelems: Int
 procedure luaM_reallocvector(const L: Plua_State; var v: Pointer; const oldn, n: Integer;
   const sizeof_t: SizeUInt);
 
-{ TODO
+{
 LUAI_FUNC l_noret luaM_toobig (lua_State *L);
 }
 procedure luaM_toobig(const L: Plua_State);
 
 (* not to be called directly *)
-{ TODO
+{
 LUAI_FUNC void *luaM_realloc_ (lua_State *L, void *block, size_t oldsize,
                                                           size_t size);
 LUAI_FUNC void *luaM_growaux_ (lua_State *L, void *block, int *size,

@@ -485,7 +485,7 @@ implementation
 
 uses
   Math,
-  lapi, ldebug, ldo, lfunc, lgc, lmem, lobject, lstate, lstring, ltable, ltm, lundump, lvm, lzio;
+  lapi, ldebug, ldo, lfunc, lgc, lobject, lstate, lstring, ltable, ltm, lundump, lvm, lzio;
 
 (* value at a non-valid index *)
 //#define NONVALIDVALUE         cast(TValue *, luaO_nilobject)

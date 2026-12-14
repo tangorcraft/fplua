@@ -48,26 +48,27 @@ procedure luaZ_resizebuffer(const L: Plua_State; var buff: Mbuffer; const size: 
 procedure luaZ_freebuffer(const L: Plua_State; var buff: Mbuffer);
 
 
-{  TODO
+{
 LUAI_FUNC void luaZ_init (lua_State *L, ZIO *z, lua_Reader reader,
                                         void *data);
 LUAI_FUNC size_t luaZ_read (ZIO* z, void *b, size_t n); /* read next n bytes */
 }
-procedure luaZ_init(const L: Plua_State; var z: Zio; const reader: lua_Reader; const data: Pointer);
+procedure luaZ_init(const L: Plua_State; out z: Zio; const reader: lua_Reader; const data: Pointer);
 function luaZ_read(var z: Zio; b: Pointer; n: SizeUInt): SizeUInt;
 
 //* --------- Private Part ------------------ */
 
-{ TODO
+{
 LUAI_FUNC int luaZ_fill (ZIO *z);
 }
-function luaZ_fill(var z: Zio): Integer;
 
 implementation
 
 uses
   fp_lua, fplua_sysutils,
   lmem;
+
+function luaZ_fill(var z: Zio): Integer; forward;
 
 //#define zgetc(z)  (((z)->n--)>0 ?  cast_uchar(*(z)->p++) : luaZ_fill(z))
 function zgetc(var z: Zio): lu_int;
@@ -139,7 +140,7 @@ begin
   luaZ_resizebuffer(L, buff, 0);
 end;
 
-procedure luaZ_init(const L: Plua_State; var z: Zio; const reader: lua_Reader;
+procedure luaZ_init(const L: Plua_State; out z: Zio; const reader: lua_Reader;
   const data: Pointer);
 begin
   z.L := L;

@@ -98,7 +98,7 @@ type
   Value = record case Byte of
     1:(gc: PGCObject);    //* collectable objects */
     2:(p: Pointer);       //* light userdata */
-    3:(b: lu_int);        //* booleans */ ?? TODO maybe LongBool, or Boolean32
+    3:(b: lu_int);        //* booleans */ TODO is it posible to use Boolean type here?
     4:(f: lua_CFunction); //* light C functions */
     5:(i: lua_Integer);   //* integer numbers */
     6:(n: lua_Number);    //* float numbers */
@@ -443,7 +443,6 @@ function check_exp(const c: Boolean; const e: lua_CFunction): lua_CFunction; ove
 (*
 ** macro to control inclusion of some hard tests on stack reallocation
 *)
-//TODO these macros need unwrapping where they are used with pre/pos
 //#if !defined(HARDSTACKTESTS)
 //#define condmovestack(L,pre,pos)        ((void)0)
 //#else
@@ -451,7 +450,7 @@ function check_exp(const c: Boolean; const e: lua_CFunction): lua_CFunction; ove
 //#define condmovestack(L,pre,pos)  \
 //        { int sz_ = (L)->stacksize; pre; luaD_reallocstack((L), sz_); pos; }
 //#endif
-
+// this macro need to be unwrapped when used with pre/pos
 // a "common" version without pre/pos
 procedure condmovestack(const L: Plua_State);
 
@@ -461,7 +460,7 @@ procedure condmovestack(const L: Plua_State);
 //#define condchangemem(L,pre,pos)  \
 //        { if (G(L)->gcrunning) { pre; luaC_fullgc(L, 0); pos; } }
 //#endif
-
+// this macro need to be unwrapped when used with pre/pos
 // a "common" version without pre/pos
 procedure condchangemem(const L: Plua_State);
 

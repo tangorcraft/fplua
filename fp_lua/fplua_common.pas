@@ -178,7 +178,6 @@ const
 {$endif}
 
 
-//TODO
 //#define l_floor(x)              (l_mathop(floor)(x))
 function l_floor(const x: Single): Single; overload;
 function l_floor(const x: Double): Double; overload;
@@ -279,7 +278,7 @@ type
 ** Change that if you do not want to use C locales. (Code using this
 ** macro must include header 'locale.h'.)
 *)
-{ TODO
+{
 #if !defined(lua_getlocaledecpoint)
 #define lua_getlocaledecpoint()         (localeconv()->decimal_point[0])
 #endif

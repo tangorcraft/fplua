@@ -30,7 +30,7 @@ const
 
 function upisopen(const up: PUpVal): Boolean;
 
-{ TODO
+{
 LUAI_FUNC Proto *luaF_newproto (lua_State *L);
 LUAI_FUNC CClosure *luaF_newCclosure (lua_State *L, int nelems);
 LUAI_FUNC LClosure *luaF_newLclosure (lua_State *L, int nelems);

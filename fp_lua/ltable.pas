@@ -839,7 +839,6 @@ end;
 function luaH_new(const L: Plua_State): PTable;
 var
   o: PGCObject;
-  t: PTable;
 begin
   o := luaC_newobj(L, LUA_TTABLE, sizeof(Table));
   Result := gco2t(o);

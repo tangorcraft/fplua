@@ -16,7 +16,7 @@ uses
 ** optimized for the specific needs of Lua
 *)
 
-{ TODO using Character unit? does fpc even support non-ascii in some way?
+{
 #if !defined(LUA_USE_CTYPE)
 
 #if 'A' == 65 && '0' == 48
@@ -62,7 +62,7 @@ function ltolower(const c: char): char;
 (*
 ** use standard C ctypes
 *)
-{ TODO does fpc has something like this?
+{
 #include <ctype.h>
 
 

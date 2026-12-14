@@ -34,7 +34,6 @@ type
 const
   LUAL_NUMSIZES = (sizeof(lua_Integer)*16 + sizeof(lua_Number));
 
-// TODO
 //LUALIB_API void (luaL_checkversion_) (lua_State *L, lua_Number ver, size_t sz);
 //procedure luaL_checkversion_(const L: Plua_State; const ver: lua_Number; const sz: SizeUInt);
 procedure luaL_checkversion(const L: Plua_State);
@@ -172,8 +171,8 @@ function luaL_dostring(const L: Plua_State; const s: PChar): Integer;
 function luaL_getmetatable(const L: Plua_State; const n: PChar): Integer;
 
 //#define luaL_opt(L,f,n,d)       (lua_isnoneornil(L,(n)) ? (d) : f(L,(n)))
-// TODO this one may be difficult to translate, need to unwrap
-procedure luaL_opt(const L: Plua_State; var f, n, d); // stub declaration
+// this macro need to be unwrapped
+procedure luaL_opt(); // stub declaration
 
 function luaL_loadbuffer(const L: Plua_State; const s: PChar; const sz: SizeUInt;
   const n: PChar): Integer;
@@ -1337,7 +1336,7 @@ begin
   Result := lua_getfield(L, LUA_REGISTRYINDEX, n);
 end;
 
-procedure luaL_opt(const L: Plua_State; var f, n, d);
+procedure luaL_opt();
 begin
 
 end;
