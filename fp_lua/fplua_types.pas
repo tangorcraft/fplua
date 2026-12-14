@@ -438,7 +438,6 @@ var
 {$endif}
 procedure api_check(const L: Plua_State; const e: Boolean; const msg: PChar);
 
-function check_exp(const c: Boolean; const e: lua_CFunction): lua_CFunction; overload;
 
 (*
 ** macro to control inclusion of some hard tests on stack reallocation
@@ -493,12 +492,6 @@ begin
   {$endif}
 
   {$endif LUA_USE_APICHECK}
-end;
-
-function check_exp(const c: Boolean; const e: lua_CFunction): lua_CFunction;
-begin
-  lua_assert(c);
-  Result := e;
 end;
 
 ///* realloc stack keeping its size */

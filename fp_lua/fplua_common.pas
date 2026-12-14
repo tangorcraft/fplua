@@ -649,13 +649,9 @@ var
 {$endif}
 procedure lua_assert(const c: Boolean);
 procedure lua_longassert(const c: Boolean); // can probably use normal lua_assert
-// this function just return e, need overloading for different types
-function check_exp(const c: Boolean; const e: lu_byte): lu_byte; overload;
-function check_exp(const c: Boolean; const e: lua_Number): lua_Number; overload;
-function check_exp(const c: Boolean; const e: lua_Integer): lua_Integer; overload;
-function check_exp(const c: Boolean; const e: lu_int): lu_int; overload;
-function check_exp(const c: Boolean; const e: Pointer): Pointer; overload;
-function check_exp(const c: Boolean; const e: Boolean): Boolean; overload;
+// check_exp is unwrapped where it's used
+//#define check_exp(c,e)  (lua_assert(c), (e))
+procedure check_exp({bummy procedure});
 
 { FP_Lua miscelaneous }
 operator :=(B: lu_byte): Boolean; inline;
@@ -849,40 +845,8 @@ begin
   {$endif}
 end;
 
-function check_exp(const c: Boolean; const e: lu_byte): lu_byte;
+procedure check_exp();
 begin
-  lua_assert(c);
-  Result := e;
-end;
-
-function check_exp(const c: Boolean; const e: lua_Number): lua_Number;
-begin
-  lua_assert(c);
-  Result := e;
-end;
-
-function check_exp(const c: Boolean; const e: lua_Integer): lua_Integer;
-begin
-  lua_assert(c);
-  Result := e;
-end;
-
-function check_exp(const c: Boolean; const e: lu_int): lu_int;
-begin
-  lua_assert(c);
-  Result := e;
-end;
-
-function check_exp(const c: Boolean; const e: Pointer): Pointer;
-begin
-  lua_assert(c);
-  Result := e;
-end;
-
-function check_exp(const c: Boolean; const e: Boolean): Boolean;
-begin
-  lua_assert(c);
-  Result := e;
 end;
 
 operator := (B: lu_byte): Boolean;

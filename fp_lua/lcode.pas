@@ -790,7 +790,10 @@ begin
   if (e1^.k = VK) then
     rk1 := RKASK(e1^.u.info)
   else
-    rk1 := check_exp(e1^.k = VNONRELOC, e1^.u.info);
+  begin
+    lua_assert(e1^.k = VNONRELOC);
+    rk1 := e1^.u.info;
+  end;
   rk2 := luaK_exp2RK(fs, e2);
   freeexps(fs, e1, e2);
   case (opr) of

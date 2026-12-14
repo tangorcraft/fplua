@@ -116,7 +116,8 @@ function upvalname(const p: PProto; const uv: Integer): PChar;
 var
   s: PTString;
 begin
-  s := check_exp(uv < p^.sizeupvalues, p^.upvalues[uv].name);
+  lua_assert(uv < p^.sizeupvalues);
+  s := p^.upvalues[uv].name;
   if (s = Nil) then
     Result := '?'
   else

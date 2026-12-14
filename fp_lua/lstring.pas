@@ -166,7 +166,8 @@ end;
 //#define eqshrstr(a,b) check_exp((a)->tt == LUA_TSHRSTR, (a) == (b))
 function eqshrstr(const a, b: PTString): Boolean;
 begin
-  Result := check_exp(a^.header.tt = LUA_TSHRSTR, a = b);
+  lua_assert(a^.header.tt = LUA_TSHRSTR);
+  Result := (a = b);
 end;
 
 function luaS_hash(const str: PChar; l: SizeUInt; const seed: Cardinal): Cardinal;

@@ -726,20 +726,22 @@ end;
 //#define ivalue(o)       check_exp(ttisinteger(o), val_(o).i)
 function ivalue(const o: PTValue): lua_Integer;
 begin
-  Result := check_exp(ttisinteger(o), o^.value_.i);
+  lua_assert(ttisinteger(o));
+  Result := o^.value_.i;
 end;
 
 //#define fltvalue(o)     check_exp(ttisfloat(o), val_(o).n)
 function fltvalue(const o: PTValue): lua_Number;
 begin
-  Result := check_exp(ttisfloat(o), o^.value_.n);
+  lua_assert(ttisfloat(o));
+  Result := o^.value_.n;
 end;
 
 //#define nvalue(o)       check_exp(ttisnumber(o), \
 //        (ttisinteger(o) ? cast_num(ivalue(o)) : fltvalue(o)))
 function nvalue(const o: PTValue): lua_Number;
 begin
-  check_exp(ttisnumber(o),nil);
+  lua_assert(ttisnumber(o));
   if ttisinteger(o) then
     Result := ivalue(o)
   else
@@ -749,73 +751,85 @@ end;
 //#define gcvalue(o)      check_exp(iscollectable(o), val_(o).gc)
 function gcvalue(const o: PTValue): PGCObject;
 begin
-  Result := check_exp(iscollectable(o), o^.value_.gc);
+  lua_assert(iscollectable(o));
+  Result := o^.value_.gc;
 end;
 
 //#define pvalue(o)       check_exp(ttislightuserdata(o), val_(o).p)
 function pvalue(const o: PTValue): Pointer;
 begin
-  Result := check_exp(ttislightuserdata(o), o^.value_.p);
+  lua_assert(ttislightuserdata(o));
+  Result := o^.value_.p;
 end;
 
 //#define tsvalue(o)      check_exp(ttisstring(o), gco2ts(val_(o).gc))
 function tsvalue(const o: PTValue): PTString;
 begin
-  Result := check_exp(ttisstring(o), gco2ts(o^.value_.gc));
+  lua_assert(ttisstring(o));
+  Result := gco2ts(o^.value_.gc);
 end;
 
 //#define uvalue(o)       check_exp(ttisfulluserdata(o), gco2u(val_(o).gc))
 function uvalue(const o: PTValue): PUdata;
 begin
-  Result := check_exp(ttisfulluserdata(o), gco2u(o^.value_.gc));
+  lua_assert(ttisfulluserdata(o));
+  Result := gco2u(o^.value_.gc);
 end;
 
 //#define clvalue(o)      check_exp(ttisclosure(o), gco2cl(val_(o).gc))
 function clvalue(const o: PTValue): PClosure;
 begin
-  Result := check_exp(ttisclosure(o), gco2cl(o^.value_.gc));
+  ttisclosure(o);
+  Result := gco2cl(o^.value_.gc);
 end;
 
 //#define clLvalue(o)     check_exp(ttisLclosure(o), gco2lcl(val_(o).gc))
 function clLvalue(const o: PTValue): PLClosure;
 begin
-  Result := check_exp(ttisLclosure(o), gco2lcl(o^.value_.gc));
+  lua_assert(ttisLclosure(o));
+  Result := gco2lcl(o^.value_.gc);
 end;
 
 //#define clCvalue(o)     check_exp(ttisCclosure(o), gco2ccl(val_(o).gc))
 function clCvalue(const o: PTValue): PCClosure;
 begin
-  Result := check_exp(ttisCclosure(o), gco2ccl(o^.value_.gc));
+  lua_assert(ttisCclosure(o));
+  Result := gco2ccl(o^.value_.gc);
 end;
 
 //#define fvalue(o)       check_exp(ttislcf(o), val_(o).f)
 function fvalue(const o: PTValue): lua_CFunction;
 begin
-  Result := check_exp(ttislcf(o), o^.value_.f);
+  lua_assert(ttislcf(o));
+  Result := o^.value_.f;
 end;
 
 //#define hvalue(o)       check_exp(ttistable(o), gco2t(val_(o).gc))
 function hvalue(const o: PTValue): PTable;
 begin
-  Result := check_exp(ttistable(o), gco2t(o^.value_.gc));
+  lua_assert(ttistable(o));
+  Result := gco2t(o^.value_.gc);
 end;
 
 //#define bvalue(o)       check_exp(ttisboolean(o), val_(o).b)
 function bvalue(const o: PTValue): lu_int;
 begin
-  Result := check_exp(ttisboolean(o), o^.value_.b);
+  lua_assert(ttisboolean(o));
+  Result := o^.value_.b;
 end;
 
 //#define thvalue(o)      check_exp(ttisthread(o), gco2th(val_(o).gc))
 function thvalue(const o: PTValue): Plua_State;
 begin
-  Result := check_exp(ttisthread(o), gco2th(o^.value_.gc));
+  lua_assert(ttisthread(o));
+  Result := gco2th(o^.value_.gc);
 end;
 
 //#define deadvalue(o)    check_exp(ttisdeadkey(o), cast(void *, val_(o).gc))
 function deadvalue(const o: PTValue): Pointer;
 begin
-  Result := check_exp(ttisdeadkey(o), o^.value_.gc);
+  lua_assert(ttisdeadkey(o));
+  Result := o^.value_.gc;
 end;
 
 //#define l_isfalse(o)    (ttisnil(o) || (ttisboolean(o) && bvalue(o) == 0))
@@ -1064,7 +1078,8 @@ end;
 //  check_exp(sizeof((ts)->extra), cast(char *, (ts)) + sizeof(UTString))
 function getstr(const ts: PTString): PChar;
 begin
-  Result := check_exp(sizeof(ts^.extra)<>0, Pointer(ts) + sizeof(UTString));
+  lua_assert(sizeof(ts^.extra) <> 0);
+  Result := Pointer(ts) + sizeof(UTString);
 end;
 
 //#define svalue(o)       getstr(tsvalue(o))
@@ -1092,7 +1107,8 @@ end;
 //  check_exp(sizeof((u)->ttuv_), (cast(char*, (u)) + sizeof(UUdata)))
 function getudatamem(const u: PUdata): PByte;
 begin
-  Result := check_exp(sizeof(u^.ttuv_)<>0, Pointer(u) + sizeof(UUdata));
+  lua_assert(sizeof(u^.ttuv_)<>0);
+  Result := Pointer(u) + sizeof(UUdata);
 end;
 
 //#define setuservalue(L,u,o) \
