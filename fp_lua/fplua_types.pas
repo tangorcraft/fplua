@@ -93,6 +93,9 @@ type
     next: PGCObject;
     tt: lu_byte;
     marked: lu_byte;
+    {$ifdef LUA_DEBUG}
+    debug_index: Int64;
+    {$endif}
   end;
 
   Value = record case Byte of

@@ -15,6 +15,7 @@ a lof of differences between C and Pascal, here some important ones:
 to differentiate from `LUA_YIELD` constant (Pascal is case-insensitive);
 * all procedures and functions use default calling conventions,
 i.e. `lua_CFunction`, `lua_KFunction` etc., are **not** delared as `cdecl`;
+* functions with variable argument number (vararg) use `array of const` argument;
 * Main porpose of this project is to make Lua virtual machine that can be integrated directly
 into Pascal/Delphi program, so integration with C libs or building a dynamic library to link
 with another program with this project is not considered;

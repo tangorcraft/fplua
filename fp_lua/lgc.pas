@@ -143,6 +143,7 @@ procedure luaC_upvdeccount(const L: Plua_State; const uv: PUpVal);
 implementation
 
 uses
+  {$ifdef LUA_DEBUG}fplua_debug,{$endif}
   SysUtils,
   ldo, lfunc, lmem, lobject, lstate, lstring, ltable, ltm;
 
@@ -1741,6 +1742,9 @@ begin
   Result := luaM_newobject(L, novariant(tt), sz);
   Result^.marked := luaC_white(g);
   Result^.tt := tt;
+  {$ifdef LUA_DEBUG}
+  Result^.debug_index := debug_counter();
+  {$endif}
   Result^.next := g^.allgc;
   g^.allgc := Result;
 end;
