@@ -15,9 +15,6 @@ const
   LUA_VERSUFFIX       = '_' + LUA_VERSION_MAJOR + '_' + LUA_VERSION_MINOR;
 
 
-//LUAMOD_API int (luaopen_base) (lua_State *L);
-function luaopen_base(const L: Plua_State): Integer;
-
 const LUA_COLIBNAME = 'coroutine';
 //LUAMOD_API int (luaopen_coroutine) (lua_State *L);
 function luaopen_coroutine(const L: Plua_State): Integer;
@@ -72,12 +69,7 @@ implementation
 
 uses
   fp_lua,
-  lauxlib;
-
-function luaopen_base(const L: Plua_State): Integer;
-begin
-  Result := 0;
-end;
+  lauxlib, lbaselib;
 
 function luaopen_coroutine(const L: Plua_State): Integer;
 begin

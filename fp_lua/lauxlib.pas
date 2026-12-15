@@ -476,10 +476,10 @@ procedure luaL_checkversion_(const L: Plua_State; const ver: lua_Number; const s
 var
   v: Plua_Number;
 begin
-  v := fp_lua.lua_version(L);
+  v := fp_lua.lua_version_n(L);
   if (sz <> LUAL_NUMSIZES) then //* check numeric types */
     luaL_error(L, 'core and library have incompatible numeric types');
-  if (v <> lua_version(Nil)) then
+  if (v <> lua_version_n(Nil)) then
     luaL_error(L, 'multiple Lua VMs detected')
   else if (v^ <> ver) then
     luaL_error(L, 'version mismatch: app. needs %f, Lua core provides %f',
@@ -496,7 +496,7 @@ end;
 function luaL_getmetafield(const L: Plua_State; const obj: Integer;
   const event: PChar): Integer;
 begin
-  if (lua_getmetatable(L, obj) = 0) then //* no metatable? */
+  if (not lua_getmetatable(L, obj)) then //* no metatable? */
     Result := LUA_TNIL
   else
   begin
@@ -528,7 +528,7 @@ var
 begin
   if (luaL_callmeta(L, idx, '__tostring')) then //* metafield? */
   begin
-    if (lua_isstring(L, -1) = 0) then
+    if (not lua_isstring(L, -1)) then
       luaL_error(L, '"__tostring" must return a string');
   end
   else
@@ -717,7 +717,7 @@ begin
   Result := lua_touserdata(L, ud);
   if (Result <> Nil) then   //* value is a userdata? */
   begin
-    if (lua_getmetatable(L, ud) <> 0) then  //* does it have a metatable? */
+    if (lua_getmetatable(L, ud)) then  //* does it have a metatable? */
     begin
       luaL_getmetatable(L, tname);  //* get correct metatable */
       if (lua_rawequal(L, -1, -2) = 0) then //* not the same? */
@@ -1251,7 +1251,7 @@ procedure luaL_requiref(const L: Plua_State; const modname: PChar; const openf: 
 begin
   luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
   lua_getfield(L, -1, modname);  //* LOADED[modname] */
-  if (lua_toboolean(L, -1) = 0) then  //* package not already loaded? */
+  if (not lua_toboolean(L, -1)) then  //* package not already loaded? */
   begin
     lua_pop(L, 1);  //* remove field */
     lua_pushcfunction(L, openf);

@@ -227,7 +227,7 @@ var
 begin
   h := luai_makeseed();
   p := 0;
-  buff := @buff_[0];
+  buff := @buff_[1];
   addbuff(buff, p, L);  //* heap variable */
   addbuff(buff, p, @h);  //* local variable */
   addbuff(buff, p, luaO_nilobject);  //* global variable */
@@ -314,7 +314,7 @@ begin
   luaT_init(L);
   luaX_init(L);
   g^.gcrunning := 1;  //* allow gc */
-  g^.version := lua_version(Nil);
+  g^.version := lua_version_n(Nil);
   luai_userstateopen(L);
 end;
 

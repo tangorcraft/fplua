@@ -127,6 +127,14 @@ implementation
 //  Character; // TODO for non-ascii case
 
 const
+  __A = ord('A');
+  __0 = ord('0');
+{$if ((__A <> 65) or (__0 <> 48))}
+  {$error not ASCII case is not implemented}
+{$endif}
+
+
+const
   ALPHABIT      = 0;
   DIGITBIT      = 1;
   PRINTBIT      = 2;

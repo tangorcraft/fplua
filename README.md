@@ -13,6 +13,8 @@ While translating as close to C implementation as possible, there is
 a lof of differences between C and Pascal, here some important ones:
 * `lua_yield` function (macros over 'lua_yieldk') renamed to `lua_yield0`
 to differentiate from `LUA_YIELD` constant (Pascal is case-insensitive);
+* `lua_version` function renamed to `lua_version_n`;
+* `Boolean` type used instead of `int` where it's applicable;
 * all procedures and functions use default calling conventions,
 i.e. `lua_CFunction`, `lua_KFunction` etc., are **not** delared as `cdecl`;
 * functions with variable argument number (vararg) use `array of const` argument;
@@ -32,7 +34,8 @@ with another program with this project is not considered;
   * (Big maybe) Upgrade to latest Lua versions;
 
 * Translating code
-  * TODO libs: `lbaselib.c lbitlib.c lcorolib.c ldblib.c liolib.c lmathlib.c loadlib.c loslib.c lstrlib.c ltablib.c lutf8lib.c`
+  * TODO `luac.c`
+  * TODO libs: `lbitlib.c lcorolib.c ldblib.c liolib.c lmathlib.c loadlib.c loslib.c lstrlib.c ltablib.c lutf8lib.c`
 
 ## Support this project
 

@@ -18,7 +18,7 @@ uses
   {$ifdef LUA_DEBUG}fplua_debug,{$endif}
   SysUtils, fp_lua, lopcodes, fplua_common, fplua_types, lobject, lfunc, lstate, ltm, lzio, lmem,
   ldo, lctype, lgc, lapi, lauxlib, llex, fplua_lp_common, lparser, lcode, ldebug, lstring,
-  ltable, lualib, lundump, lvm, fplua_sysutils;
+  ltable, lualib, lundump, lvm, fplua_sysutils, lbaselib;
 
 //#if !defined(LUA_PROMPT)
 const
@@ -727,7 +727,8 @@ const
 {$endif}
 
 var
-  status, result: Integer;
+  status: Integer;
+  result: Boolean;
   L: Plua_State;
   {$ifdef NEED_ARGV}
   argc: Integer;
@@ -767,7 +768,7 @@ begin
   result := lua_toboolean(L, -1);  //* get result */
   report(L, status);
   lua_close(L);
-  if (result <> 0) and (status = LUA_OK) then
+  if (result) and (status = LUA_OK) then
     ExitCode := EXIT_SUCCESS
   else ExitCode := EXIT_FAILURE;
 

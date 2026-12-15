@@ -474,6 +474,7 @@ function LClosure_upvalsN(const v: PLClosure; const n: Integer): PUpVal;
 implementation
 
 uses
+  SysUtils,
   lgc, ldo;
 
 procedure api_check(const L: Plua_State; const e: Boolean; const msg: PChar);
@@ -483,15 +484,33 @@ begin
   if Assigned(fplua_apicheck) then
     fplua_apicheck(L, e, msg)
   {$ifdef FPLUA_ASSERT}
-  else if Assigned(fplua_assert) then
-    fplua_assert(e);
+  else if not e then
+    begin
+      if Assigned(fplua_assert) then
+        fplua_assert(e)
+      else raise EAssertionFailed.CreateFmt('fp-lua api-check assert: %s',[msg]) at
+      {$IFDEF FPC}
+      get_caller_addr(get_frame);
+      {$else Delphi}
+      ReturnAddress;
+      {$endif}
+    end;
   {$endif}
 
   {$else not LUA_USE_APICHECK}
 
   {$ifdef FPLUA_ASSERT}
-  if Assigned(fplua_assert) then
-    fplua_assert(e);
+  if not e then
+    begin
+      if Assigned(fplua_assert) then
+        fplua_assert(e)
+      else raise EAssertionFailed.CreateFmt('fp-lua api-check assert: %s',[msg]) at
+      {$IFDEF FPC}
+      get_caller_addr(get_frame);
+      {$else Delphi}
+      ReturnAddress;
+      {$endif}
+    end;
   {$endif}
 
   {$endif LUA_USE_APICHECK}

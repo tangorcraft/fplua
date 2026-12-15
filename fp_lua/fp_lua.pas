@@ -30,7 +30,7 @@ function lua_newthread(const L: Plua_State): Plua_State;
 
 function lua_atpanic(const L: Plua_State; const panicf: lua_CFunction): lua_CFunction;
 
-function lua_version(const L: Plua_State): Plua_Number;
+function lua_version_n(const L: Plua_State): Plua_Number;
 
 
 (*
@@ -81,17 +81,17 @@ LUA_API lua_State      *(lua_tothread) (lua_State *L, int idx);
 LUA_API const void     *(lua_topointer) (lua_State *L, int idx);
 }
 
-function lua_isnumber(const L: Plua_State; const idx: Integer): lu_int;
-function lua_isstring(const L: Plua_State; const idx: Integer): lu_int;
-function lua_iscfunction(const L: Plua_State; const idx: Integer): lu_int;
-function lua_isinteger(const L: Plua_State; const idx: Integer): lu_int;
-function lua_isuserdata(const L: Plua_State; const idx: Integer): lu_int;
+function lua_isnumber(const L: Plua_State; const idx: Integer): Boolean;
+function lua_isstring(const L: Plua_State; const idx: Integer): Boolean;
+function lua_iscfunction(const L: Plua_State; const idx: Integer): Boolean;
+function lua_isinteger(const L: Plua_State; const idx: Integer): Boolean;
+function lua_isuserdata(const L: Plua_State; const idx: Integer): Boolean;
 function lua_type(const L: Plua_State; const idx: Integer): lu_int;
 function lua_typename(const L: Plua_State; const tp: Integer): PChar;
 
 function lua_tonumberx(const L: Plua_State; const idx: Integer; const pisnum: Plu_int): lua_Number;
 function lua_tointegerx(const L: Plua_State; const idx: Integer; const pisnum: Plu_int): lua_Integer;
-function lua_toboolean(const L: Plua_State; const idx: Integer): lu_int;
+function lua_toboolean(const L: Plua_State; const idx: Integer): Boolean;
 function lua_tolstring(const L: Plua_State; const idx: Integer; const len: PSizeUInt): PChar;
 function lua_rawlen(const L: Plua_State; const idx: Integer): SizeUInt;
 function lua_tocfunction(const L: Plua_State; const idx: Integer): lua_CFunction;
@@ -140,7 +140,7 @@ function lua_pushstring(const L: Plua_State; const s: PChar): PChar;
 function lua_pushvfstring(const L: Plua_State; const fmt: PChar; const argp: array of const): PChar;
 function lua_pushfstring(const L: Plua_State; const fmt: PChar; const args: array of const): PChar;
 procedure lua_pushcclosure(const L: Plua_State; const fn: lua_CFunction; n: Integer);
-procedure lua_pushboolean(const L: Plua_State; const b: lu_int);
+procedure lua_pushboolean(const L: Plua_State; const b: Boolean);
 procedure lua_pushlightuserdata(const L: Plua_State; const p: Pointer);
 function lua_pushthread(const L: Plua_State): Integer;
 
@@ -172,7 +172,7 @@ function lua_rawgetp(const L: Plua_State; const idx: Integer; const p: Pointer):
 
 procedure lua_createtable(const L: Plua_State; const narr, nrec: Integer);
 function lua_newuserdata(const L: Plua_State; const size: SizeUInt): Pointer;
-function lua_getmetatable(const L: Plua_State; const objindex: Integer): Integer;
+function lua_getmetatable(const L: Plua_State; const objindex: Integer): Boolean;
 function lua_getuservalue(const L: Plua_State; const idx: Integer): Integer;
 
 (*
@@ -612,7 +612,7 @@ begin
   lua_unlock(L);
 end;
 
-function lua_version(const L: Plua_State): Plua_Number;
+function lua_version_n(const L: Plua_State): Plua_Number;
 const
   version: lua_Number = LUA_VERSION_NUM;
 begin
@@ -775,7 +775,7 @@ begin
   lua_unlock(to_);
 end;
 
-function lua_isnumber(const L: Plua_State; const idx: Integer): lu_int;
+function lua_isnumber(const L: Plua_State; const idx: Integer): Boolean;
 var
   n: lua_Number;
   o: PTValue;
@@ -784,7 +784,7 @@ begin
   Result := tonumber(o, n);
 end;
 
-function lua_isstring(const L: Plua_State; const idx: Integer): lu_int;
+function lua_isstring(const L: Plua_State; const idx: Integer): Boolean;
 var
   o: PTValue;
 begin
@@ -792,7 +792,7 @@ begin
   Result := (ttisstring(o) or cvt2str(o));
 end;
 
-function lua_iscfunction(const L: Plua_State; const idx: Integer): lu_int;
+function lua_iscfunction(const L: Plua_State; const idx: Integer): Boolean;
 var
   o: StkId;
 begin
@@ -800,7 +800,7 @@ begin
   Result := (ttislcf(o) or ttisCclosure(o));
 end;
 
-function lua_isinteger(const L: Plua_State; const idx: Integer): lu_int;
+function lua_isinteger(const L: Plua_State; const idx: Integer): Boolean;
 var
   o: StkId;
 begin
@@ -808,7 +808,7 @@ begin
   Result := ttisinteger(o);
 end;
 
-function lua_isuserdata(const L: Plua_State; const idx: Integer): lu_int;
+function lua_isuserdata(const L: Plua_State; const idx: Integer): Boolean;
 var
   o: PTValue;
 begin
@@ -862,7 +862,7 @@ begin
     pisnum^ := isnum;
 end;
 
-function lua_toboolean(const L: Plua_State; const idx: Integer): lu_int;
+function lua_toboolean(const L: Plua_State; const idx: Integer): Boolean;
 var
   o: PTValue;
 begin
@@ -1121,10 +1121,10 @@ begin
   lua_unlock(L);
 end;
 
-procedure lua_pushboolean(const L: Plua_State; const b: lu_int);
+procedure lua_pushboolean(const L: Plua_State; const b: Boolean);
 begin
   lua_lock(L);
-  setbvalue(L^.top, lu_int(b <> 0));  //* ensure that true is 1 */
+  setbvalue(L^.top, ord(b));  //* ensure that true is 1 */
   api_incr_top(L);
   lua_unlock(L);
 end;
@@ -1283,12 +1283,12 @@ begin
   Result := getudatamem(u);
 end;
 
-function lua_getmetatable(const L: Plua_State; const objindex: Integer): Integer;
+function lua_getmetatable(const L: Plua_State; const objindex: Integer): Boolean;
 var
   obj: PTValue;
   mt: PTable;
 begin
-  Result := 0;
+  Result := False;
   lua_lock(L);
   obj := index2addr(L, objindex);
   case (ttnov(obj)) of
@@ -1303,7 +1303,7 @@ begin
   begin
     sethvalue(L, L^.top, mt);
     api_incr_top(L);
-    Result := 1;
+    Result := True;
   end;
   lua_unlock(L);
 end;
