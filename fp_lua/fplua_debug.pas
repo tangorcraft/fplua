@@ -22,6 +22,10 @@ procedure print_table(const t: Table);
 procedure print_value(const v: TValue);
 procedure print_stack(const L: lua_State);
 
+var
+  debug_watch_obj: PGCObject;
+  debug_watch_val: PTValue;
+
 implementation
 
 uses

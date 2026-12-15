@@ -485,6 +485,7 @@ implementation
 
 uses
   Math,
+  {$ifdef LUA_DEBUG}fplua_debug,{$endif}
   lapi, ldebug, ldo, lfunc, lgc, lobject, lstate, lstring, ltable, ltm, lundump, lvm, lzio;
 
 (* value at a non-valid index *)

@@ -336,7 +336,7 @@ var
   p: PPTString;
 begin
   i := point2uint(str) mod STRCACHE_N;  //* hash */
-  p := L^.l_G^.strcache[i];
+  p := @L^.l_G^.strcache[i][0];
   for j := 0 to STRCACHE_M-1 do
   begin
     if (strcomp(str, getstr(p[j])) = 0) then //* hit? */

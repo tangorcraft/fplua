@@ -941,7 +941,7 @@ end;
 procedure setgcovalue(const L: Plua_State; const o: PTValue; const x: PGCObject);
 begin
   o^.value_.gc := x;
-  settt_(o, ctb(x^.tt));
+  settt_(o, x^.tt or BIT_ISCOLLECTABLE);
 end;
 
 //#define setsvalue(L,obj,x) \
@@ -951,7 +951,7 @@ end;
 procedure setsvalue(const L: Plua_State; const o: PTValue; const x: PTString);
 begin
   o^.value_.gc := obj2gco(x);
-  settt_(o, x^.header.tt);
+  settt_(o, x^.header.tt or BIT_ISCOLLECTABLE);
   checkliveness(L, o);
 end;
 
