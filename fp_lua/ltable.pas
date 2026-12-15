@@ -13,8 +13,8 @@ uses
 
 function gnode(const t: PTable; const i: Integer): PNode;
 function gval(const n: PNode): PTValue;
-function gnext(const n: PNode): Integer;
-function gnextp(const n: PNode): PInteger;
+//function gnext(const n: PNode): Integer;
+//function gnextp(const n: PNode): PInteger;
 
 
 (* 'const' to avoid wrong writings that can mess up field 'next' *)
@@ -156,7 +156,7 @@ end;
 const
   dummynode_: Node = (
     i_val: (value_: (p: nil); tt_: LUA_TNIL);
-    i_key: (nk: (v: (value_: (p: nil); tt_: LUA_TNIL); next: 0))
+    i_key: (v: (value_: (p: nil); tt_: LUA_TNIL); next: 0)
   );
   //#define dummynode		(&dummynode_)
   dummynode: PNode = @dummynode_;
@@ -283,7 +283,7 @@ begin
         //* hash elements are numbered after array ones */
         Exit( (i + 1) + t^.sizearray );
       end;
-      nx := gnext(n);
+      nx := n^.i_key.next;
       if (nx = 0) then
         luaG_runerror(L, 'invalid key to "next"')  //* key not found */
       else n := n + nx;
@@ -456,7 +456,7 @@ begin
     while i < size do
     begin
       n := gnode(t, i);
-      n^.i_key.nk.next := 0;//gnext(n) = 0;
+      n^.i_key.next := 0;
       setnilvalue(wgkey(n));
       setnilvalue(gval(n));
       inc(i);
@@ -551,7 +551,7 @@ begin
       Exit( gval(n) )  //* that's it */
     else
     begin
-      nx := gnext(n);
+      nx := n^.i_key.next;
       if (nx = 0) then
         Exit( luaO_nilobject );  //* not found */
       n := n + nx;
@@ -604,26 +604,26 @@ begin
 end;
 
 //#define gnext(n)      ((n)->i_key.nk.next)
-function gnext(const n: PNode): Integer;
-begin
-  Result := n^.i_key.nk.next;
-end;
+//function gnext(const n: PNode): Integer;
+//begin
+//  Result := n^.i_key.next;
+//end;
 
-function gnextp(const n: PNode): PInteger;
-begin
-  Result := @n^.i_key.nk.next;
-end;
+//function gnextp(const n: PNode): PInteger;
+//begin
+//  Result := @n^.i_key.next;
+//end;
 
 //#define gkey(n)               cast(const TValue*, (&(n)->i_key.tvk))
 function gkey(const n: PNode): PTValue;
 begin
-  Result := @(n^.i_key.tvk);
+  Result := @(n^.i_key.v);
 end;
 
 //#define wgkey(n)              (&(n)->i_key.nk)
 function wgkey(const n: PNode): PTValue;
 begin
-  Result := @(n^.i_key.nk.v);
+  Result := @(n^.i_key.v);
 end;
 
 //#define invalidateTMcache(t)  ((t)->flags = 0)
@@ -654,7 +654,7 @@ function keyfromval(const v: PTValue): PTValue;
 const
   offsetof_Node_i_val = PtrInt(@(Node(nil^).i_val));
 begin
-  Result := @(PNode( Pointer(v) - offsetof_Node_i_val )^.i_key.tvk);
+  Result := @(PNode( Pointer(v) - offsetof_Node_i_val )^.i_key.v);
 end;
 
 (*
@@ -677,7 +677,7 @@ begin
         Exit( gval(n) ) //* that's it */
       else
       begin
-        nx := gnext(n);
+        nx := n^.i_key.next;
         if (nx = 0) then Break;
         n := n + nx;
       end;
@@ -721,7 +721,7 @@ begin
       Exit( gval(n) )  //* that's it */
     else
     begin
-      nx := gnext(n);
+      nx := n^.i_key.next;
       if (nx = 0) then
         Exit(luaO_nilobject);  //* not found */
       n := n + nx;
@@ -801,24 +801,24 @@ begin
     if (othern <> mp) then  //* is colliding node out of its main position? */
     begin
       //* yes; move colliding node into free position */
-      while (othern + gnext(othern)) <> mp do //* find previous */
-        othern := othern + gnext(othern);
-      gnextp(othern)^ := cast_int(f - othern);  //* rechain to point to 'f' */
+      while (othern + othern^.i_key.next) <> mp do //* find previous */
+        othern := othern + othern^.i_key.next;
+      othern^.i_key.next := f - othern;  //* rechain to point to 'f' */
       f^ := mp^;  //* copy colliding node into free pos. (mp^.next also goes) */
-      if (gnext(mp) <> 0) then
+      if (mp^.i_key.next <> 0) then
       begin
-        gnextp(f)^ := gnext(f) + cast_int(mp - f);  //* correct 'next' */
-        gnextp(mp)^ := 0;  //* now 'mp' is free */
+        f^.i_key.next := f^.i_key.next + (mp - f);  //* correct 'next' */
+        mp^.i_key.next := 0;  //* now 'mp' is free */
       end;
       setnilvalue(gval(mp));
     end
     else   //* colliding node is in its own main position */
     begin
       //* new node will go into free position */
-      if (gnext(mp) <> 0) then
-        gnextp(f)^ := cast_int((mp + gnext(mp)) - f)  //* chain new position */
-      else lua_assert(gnext(f) = 0);
-      gnextp(mp)^ := cast_int(f - mp);
+      if (mp^.i_key.next <> 0) then
+        f^.i_key.next := (mp + mp^.i_key.next) - f  //* chain new position */
+      else lua_assert(f^.i_key.next = 0);
+      mp^.i_key.next := f - mp;
       mp := f;
     end;
   end;

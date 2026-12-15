@@ -23,7 +23,7 @@ type
   PPTValue = ^PTValue;
   Plua_TValue = ^lua_TValue;
 
-  PTKey = ^TKey;
+  //PTKey = ^TKey;
   PNode = ^Node;
   PTable = ^Table;
 
@@ -142,14 +142,14 @@ type
     next: Integer; //* for chaining (offset for next node) */
   end;
 
-  TKey = record case Byte of
-    1:(nk: TKey_nk);
-    2:(tvk: TValue); // same as nk.v
-  end;
+  //TKey = record case Byte of
+  //  1:(nk: TKey_nk);
+  //  2:(tvk: TValue); // same as nk.v
+  //end;
 
   Node = record
     i_val: TValue;
-    i_key: TKey;
+    i_key: TKey_nk; // TKey;
   end;
 
   Table = record

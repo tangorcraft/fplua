@@ -287,7 +287,7 @@ function getproto(const o: PTValue): PProto;
 *)
 
 (* copy a value into a key without messing up field 'next' *)
-procedure setnodekey(const L: Plua_State; var key: TKey; const obj: PTValue);
+procedure setnodekey(const L: Plua_State; var key: TKey_nk; const obj: PTValue);
 
 (*
 ** 'module' operation for hashing (size is always a power of 2)
@@ -1149,9 +1149,10 @@ end;
 //        { TKey *k_=(key); const TValue *io_=(obj); \
 //          k_->nk.value_ = io_->value_; k_->nk.tt_ = io_->tt_; \
 //          (void)L; checkliveness(L,io_); }
-procedure setnodekey(const L: Plua_State; var key: TKey; const obj: PTValue);
+procedure setnodekey(const L: Plua_State; var key: TKey_nk; const obj: PTValue);
 begin
-  key.nk.v := obj^; // value_ and tt_
+  key.v.value_ := obj^.value_;
+  key.v.tt_ := obj^.tt_;
   checkliveness(L, obj);
 end;
 
