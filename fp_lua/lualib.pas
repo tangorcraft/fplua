@@ -40,8 +40,6 @@ const LUA_UTF8LIBNAME = 'utf8';
 function luaopen_utf8(const L: Plua_State): Integer;
 
 const LUA_BITLIBNAME = 'bit32';
-//LUAMOD_API int (luaopen_bit32) (lua_State *L);
-function luaopen_bit32(const L: Plua_State): Integer;
 
 const LUA_MATHLIBNAME = 'math';
 //LUAMOD_API int (luaopen_math) (lua_State *L);
@@ -69,7 +67,7 @@ implementation
 
 uses
   fp_lua,
-  lauxlib, lbaselib;
+  lauxlib, lbaselib, lbitlib;
 
 function luaopen_coroutine(const L: Plua_State): Integer;
 begin
@@ -97,11 +95,6 @@ begin
 end;
 
 function luaopen_utf8(const L: Plua_State): Integer;
-begin
-  Result := 0;
-end;
-
-function luaopen_bit32(const L: Plua_State): Integer;
 begin
   Result := 0;
 end;

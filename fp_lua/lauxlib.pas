@@ -1282,7 +1282,7 @@ procedure luaL_newlib(const L: Plua_State; const l_: array of luaL_Reg);
 begin
   luaL_checkversion(L);
   luaL_newlibtable(L,l_);
-  luaL_setfuncs(L,l_,0);
+  luaL_setfuncs(L,@l_[0],0);
 end;
 
 //#define luaL_argcheck(L, cond,arg,extramsg)     \
