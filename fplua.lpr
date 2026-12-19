@@ -742,14 +742,14 @@ var
 begin
   {$ifdef NEED_ARGV}
   { create C-style argc argv }
-  SetLength(argstr, ParamCount);
-  SetLength(argv_, ParamCount+1);
-  for argc := 0 to ParamCount - 1 do
+  SetLength(argstr, ParamCount+1);
+  SetLength(argv_, ParamCount+2);
+  for argc := 0 to ParamCount do
   begin
     argstr[argc] := ParamStr(argc);
     argv_[argc] := PChar(argstr[argc]);
   end;
-  argc := ParamCount;
+  argc := ParamCount+1;
   argv_[argc] := nil;
   argv := @argv_[0];
   {$endif}
@@ -774,7 +774,7 @@ begin
 
   {$ifdef NEED_ARGV}
   SetLength(argv_, 0);
-  for argc := 0 to ParamCount - 1 do
+  for argc := 0 to ParamCount do
     argstr[argc] := '';
   SetLength(argstr, 0);
   {$endif}

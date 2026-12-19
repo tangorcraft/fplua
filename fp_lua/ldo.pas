@@ -109,7 +109,7 @@ end;
 *)
 
 //#define LUAI_THROW(L,c)         throw(c)
-procedure LUAI_THROW(const L; const c: Plua_longjmp);
+procedure LUAI_THROW(const c: Plua_longjmp);
 begin
   raise ELuaError.CreateFmt('fp-lua error #%d',[c^.status]) at
   {$IFDEF FPC}
@@ -923,7 +923,7 @@ begin
   if (L^.errorJmp <> nil) then  //* thread has an error handler? */
   begin
     L^.errorJmp^.status := errcode;  //* set status */
-    LUAI_THROW(L, L^.errorJmp);  //* jump to it */
+    LUAI_THROW(L^.errorJmp);  //* jump to it */
   end
   else  //* thread has no error handler */
   begin

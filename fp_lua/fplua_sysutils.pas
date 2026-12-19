@@ -35,22 +35,24 @@ type
     htype: fplua_Handle_Type;
     flags: Byte;
     size: Word;
-    pRead: Integer; // index of first unread byte in buffer
+    // index of first unread byte in read buffer or first free byte in write buffer
+    pCursor: Integer;
     nRead: Integer; // number of unread bytes in buffer
     last_err: Integer;
   end;
   pFile = ^fplua_FileRec;
 
-function pStdIn: pFile;
-function pStdOut: pFile;
-function pStdErr: pFile;
+function pStdIn(const Binary: Boolean = False): pFile;
+function pStdOut(const Binary: Boolean = False): pFile;
+function pStdErr(const Binary: Boolean = False): pFile;
 
 function getc(const f: pFile): Integer;
 function fEof(const f: pFile): Boolean;
 function fRead(const f: pFile; Buf: Pointer; count: Integer): Integer;
+function fWrite(const f: pFile; Buf: Pointer; count: Integer): Integer;
 function fopen(const fn, mode: PChar): pFile;
 function freopen(const fn, mode: PChar; var f: pFile): pFile;
-procedure fclose(var f: pFile);
+function fclose(var f: pFile): Integer;
 function ferror(const f: pFile): Integer;
 
 function fgets(s: PChar; count: Integer; const stream: pFile): PChar;
@@ -184,6 +186,9 @@ const
   pFile_MODE_BINARY = $01;
   pFile_MODE_APPEND = $02;
   pFile_STD_HANDLE  = $04;
+  pFile_CAN_READ    = $10;
+  pFile_CAN_WRITE   = $20;
+//  pFile_CAN_SEEK    = $40;
 
   FILE_BUFF_MIN = 8;
 
@@ -198,13 +203,13 @@ begin
   Result^.size := buff_size;
   Result^.htype := ht_invalid;
   Result^.last_err := 0;
-  Result^.pRead := 0;
+  Result^.pCursor := 0;
   Result^.nRead := 0;
 end;
 
 procedure free_pfile(const f: pFile);
 begin
-  Freemem(f, f^.size);
+  Freemem(f, sizeof(fplua_FileRec) + f^.size);
 end;
 
 function pfile_buff_offset(const f: pFile; const offset: Integer = 0): Pointer;
@@ -223,13 +228,16 @@ begin
     n := count;
   if n > 0 then // have something to read
   begin
-    buff := PByte(@f) + sizeof(fplua_FileRec) + f.pRead;
+    buff := PByte(@f) + sizeof(fplua_FileRec) + f.pCursor;
     memcpy(dest, buff, n);
     inc(Result, n);
     dec(count, n);
     inc(dest, n);
-    inc(f.pRead, n);
     dec(f.nRead, n);
+    if f.nRead > 0 then
+      inc(f.pCursor, n)
+    else
+      f.pCursor := 0;
   end;
 end;
 
@@ -243,14 +251,42 @@ begin
   pfile_buff_read(f, buff, n);
 end;
 
-function pfile_buff_step_back(var f: fplua_FileRec; const count: Integer): Boolean;
+procedure pfile_buff_flush(const f: pFile);
+var
+  buff: Pointer;
+  {$ifdef MSWINDOWS}
+  nw: DWORD;
+  {$endif}
 begin
-  Result := f.pRead >= count;
-  if Result then
-  begin
-    dec(f.pRead, count);
-    inc(f.nRead, count);
+  if (f^.nRead = 0) and (f^.pCursor > 0) then
+  begin  // buffer has unwritten data
+    buff := Pointer(f) + sizeof(fplua_FileRec);
+
+    {$ifdef MSWINDOWS}
+    if (f^.last_err <> 0) then
+      Exit;
+    while f^.pCursor > 0 do
+    begin
+      if WriteFile(f^.h, buff^, f^.pCursor, nw, nil) then
+      begin
+        if nw = f^.pCursor then Break
+        else
+        begin
+          dec(f^.pCursor, nw);
+          inc(buff, nw);
+          { continue loop, until remaining data is written or error }
+        end;
+      end
+      else
+      begin
+        f^.last_err := GetLastError();
+        Break;
+      end;
+    end;
+    {$endif}
   end;
+  f^.nRead := 0;
+  f^.pCursor := 0;
 end;
 
 function pfile_buff_can_read(const f: pFile; const wait_for_data: Boolean = false): Boolean;
@@ -263,8 +299,7 @@ begin
   Result := f^.nRead > 0;
   if Result or (fEof(f) and not wait_for_data) then
     Exit;
-  f^.pRead := 0;
-  f^.nRead := 0;
+  pfile_buff_flush(f);
   buff := Pointer(f) + sizeof(fplua_FileRec);
 
   {$ifdef MSWINDOWS}
@@ -282,6 +317,29 @@ begin
   {$endif}
 
   Result := f^.nRead > 0;
+end;
+
+function pfile_buff_write(const f: pFile; var data: Pointer; var count: Integer): Integer;
+var
+  buff: Pointer;
+  n: Integer;
+begin
+  if (f^.nRead > 0) or (f^.pCursor = f^.size) then
+    pfile_buff_flush(f);
+
+  Result := 0;
+  n := f^.size - f^.pCursor;
+  if n > count then
+    n := count;
+  if n > 0 then
+  begin
+    buff := Pointer(f) + sizeof(fplua_FileRec);
+    memcpy(buff, data, n);
+    inc(Result, n);
+    inc(data, n);
+    dec(count, n);
+    inc(f^.pCursor, n);
+  end;
 end;
 
 function HandleType(const h: THandle): fplua_Handle_Type;
@@ -302,7 +360,7 @@ begin
   Result := ht_invalid;
 end;
 
-function pStdIn: pFile;
+function pStdIn(const Binary: Boolean): pFile;
 begin
   if fpStdIn = nil then
   begin
@@ -310,12 +368,14 @@ begin
     fpStdIn^.h := StdInputHandle;
     fpStdIn^.htype := HandleType(fpStdIn^.h);
     fpStdIn^.last_err := 0;
-    fpStdIn^.flags := pFile_STD_HANDLE;
+    if Binary then
+      fpStdIn^.flags := pFile_STD_HANDLE or pFile_MODE_BINARY
+    else fpStdIn^.flags := pFile_STD_HANDLE;
   end;
   Result := fpStdIn;
 end;
 
-function pStdOut: pFile;
+function pStdOut(const Binary: Boolean): pFile;
 begin
   if fpStdOut = nil then
   begin
@@ -323,12 +383,14 @@ begin
     fpStdOut^.h := StdOutputHandle;
     fpStdOut^.htype := HandleType(fpStdOut^.h);
     fpStdOut^.last_err := 0;
-    fpStdOut^.flags := pFile_STD_HANDLE;
+    if Binary then
+      fpStdOut^.flags := pFile_STD_HANDLE or pFile_MODE_BINARY
+    else fpStdOut^.flags := pFile_STD_HANDLE;
   end;
   Result := fpStdOut;
 end;
 
-function pStdErr: pFile;
+function pStdErr(const Binary: Boolean): pFile;
 begin
   if fpStdErr = nil then
   begin
@@ -336,7 +398,9 @@ begin
     fpStdErr^.h := StdErrorHandle;
     fpStdErr^.htype := HandleType(fpStdErr^.h);
     fpStdErr^.last_err := 0;
-    fpStdErr^.flags := pFile_STD_HANDLE;
+    if Binary then
+      fpStdErr^.flags := pFile_STD_HANDLE or pFile_MODE_BINARY
+    else fpStdErr^.flags := pFile_STD_HANDLE;
   end;
   Result := @fpStdErr;
 end;
@@ -416,6 +480,17 @@ begin
   end;
 end;
 
+function fWrite(const f: pFile; Buf: Pointer; count: Integer): Integer;
+begin
+  Result := 0;
+  while f^.last_err <> 0 do
+  begin
+    Result := Result + pfile_buff_write(f, Buf, count);
+    if count = 0 then
+      Exit;
+  end;
+end;
+
 function fopen(const fn, mode: PChar): pFile;
 var
   {$ifdef MSWINDOWS}
@@ -431,12 +506,12 @@ begin
     'r','R':begin
       acc := GENERIC_READ;
       disp := OPEN_EXISTING;
-      flags := 0;
+      flags := pFile_CAN_READ;
     end;
     'w','W':begin
       acc := GENERIC_WRITE;
       disp := CREATE_ALWAYS;
-      flags := 0;
+      flags := pFile_CAN_WRITE;
     end;
     'a','A':begin
       acc := GENERIC_WRITE;
@@ -447,7 +522,10 @@ begin
     else exit(nil);
   end;
   if mode[1] = '+' then
+  begin
+    flags := flags or pFile_CAN_READ or pFile_CAN_WRITE;
     acc := GENERIC_READ or GENERIC_WRITE;
+  end;
   if (mode[1] = 'b') or ((mode[1] <> #0) and (mode[2]='b')) then
     flags := flags or pFile_MODE_BINARY;
     // TODO implement text mode behavior
@@ -473,12 +551,23 @@ begin
   Result := f;
 end;
 
-procedure fclose(var f: pFile);
+function fclose(var f: pFile): Integer;
 begin
+  pfile_buff_flush(@f);
+  if f^.last_err = 0 then
+    Result := 0
+  else
+  begin
+    {$ifdef MSWINDOWS}
+    SetLastError(f^.last_err);
+    {$endif}
+    Result := EOF;
+  end;
   if (f^.flags and pFile_STD_HANDLE) = 0 then
   begin // only close handle when not stdin/out/err handles
     {$ifdef MSWINDOWS}
-    CloseHandle(f^.h);
+    if not CloseHandle(f^.h) then
+      Result := EOF;
     {$endif}
     free_pfile(f);
   end;

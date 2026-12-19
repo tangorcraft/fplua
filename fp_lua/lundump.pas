@@ -32,7 +32,7 @@ function luaU_undump(const L: Plua_State; const z: PZio; const name: PChar): PLC
 //LUAI_FUNC int luaU_dump (lua_State* L, const Proto* f, lua_Writer w,
 //                         void* data, int strip);
 function luaU_dump(const L: Plua_State; const f: PProto; const w: lua_Writer;
-  const data: Pointer; const strip: Integer): Integer;
+  const data: Pointer; const strip: Boolean): Integer;
 
 
 implementation
@@ -81,7 +81,7 @@ begin
 end;
 
 function luaU_dump(const L: Plua_State; const f: PProto; const w: lua_Writer;
-  const data: Pointer; const strip: Integer): Integer;
+  const data: Pointer; const strip: Boolean): Integer;
 var
   D: DumpState;
 begin
