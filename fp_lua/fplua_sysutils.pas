@@ -186,6 +186,7 @@ const
   pFile_MODE_BINARY = $01;
   pFile_MODE_APPEND = $02;
   pFile_STD_HANDLE  = $04;
+  pFile_AT_EOF      = $08;
   pFile_CAN_READ    = $10;
   pFile_CAN_WRITE   = $20;
 //  pFile_CAN_SEEK    = $40;
@@ -212,9 +213,17 @@ begin
   Freemem(f, sizeof(fplua_FileRec) + f^.size);
 end;
 
-function pfile_buff_offset(const f: pFile; const offset: Integer = 0): Pointer;
+procedure pfile_set_at_eof(var f: fplua_FileRec; const at_eof: Boolean);
 begin
-  Result := Pointer(f) + sizeof(fplua_FileRec) + offset;
+  if at_eof then
+    f.flags := f.flags or pFile_AT_EOF
+  else
+    f.flags := f.flags and not pFile_AT_EOF;
+end;
+
+function pfile_is_at_eof(var f: fplua_FileRec): Boolean;
+begin
+  Result := (f.flags and pFile_AT_EOF) <> 0;
 end;
 
 function pfile_buff_read(var f: fplua_FileRec; var dest: Pointer; var count: Integer): Integer;
@@ -289,7 +298,7 @@ begin
   f^.pCursor := 0;
 end;
 
-function pfile_buff_can_read(const f: pFile; const wait_for_data: Boolean = false): Boolean;
+function pfile_buff_can_read(const f: pFile; const wait_for_data: Boolean): Boolean;
 var
   buff: Pointer;
 {$ifdef MSWINDOWS}
@@ -310,7 +319,7 @@ begin
     if nr > 0 then
       f^.nRead := nr
     else // readfile return true but bytes read = 0 means EOF
-      f^.last_err := ERROR_HANDLE_EOF;
+      pfile_set_at_eof(f^, True);
   end
   else
     f^.last_err := GetLastError();
@@ -333,7 +342,7 @@ begin
     n := count;
   if n > 0 then
   begin
-    buff := Pointer(f) + sizeof(fplua_FileRec);
+    buff := Pointer(f) + sizeof(fplua_FileRec) + f^.pCursor;
     memcpy(buff, data, n);
     inc(Result, n);
     inc(data, n);
@@ -456,6 +465,8 @@ end;
 
 function fEof(const f: pFile): Boolean;
 begin
+  if f^.nRead > 0 then
+    Exit(False);
   {$ifdef MSWINDOWS}
   case f^.htype of
     ht_file: Result := peek_file_eof(f^);
@@ -464,9 +475,8 @@ begin
     else
       Result := True;
   end;
-  if not Result and (f^.last_err = ERROR_HANDLE_EOF) then
-    f^.last_err := 0;
   {$endif}
+  pfile_set_at_eof(f^, Result);
 end;
 
 function fRead(const f: pFile; Buf: Pointer; count: Integer): Integer;
@@ -483,7 +493,11 @@ end;
 function fWrite(const f: pFile; Buf: Pointer; count: Integer): Integer;
 begin
   Result := 0;
-  while f^.last_err <> 0 do
+  {$ifdef MSWINDOWS}
+  if f^.last_err = ERROR_HANDLE_EOF then
+    f^.last_err := 0;
+  {$endif}
+  while f^.last_err = 0 do
   begin
     Result := Result + pfile_buff_write(f, Buf, count);
     if count = 0 then
@@ -553,7 +567,7 @@ end;
 
 function fclose(var f: pFile): Integer;
 begin
-  pfile_buff_flush(@f);
+  pfile_buff_flush(f);
   if f^.last_err = 0 then
     Result := 0
   else
@@ -582,14 +596,23 @@ end;
 function getc(const f: pFile): Integer;
 var
   c: Char;
-  buff: PChar;
-  n: Integer;
 begin
-  if pfile_buff_can_read(f) then
+  if pfile_buff_can_read(f, True) then
   begin
-    buff := @c;
-    n := sizeof(char);
-    pfile_buff_read(f^, buff, n);
+    pfile_buff_read_char(f^, c);
+    {$ifdef MSWINDOWS}
+    if (c = ESC_r) and ((f^.flags and pFile_MODE_BINARY) = 0) then // text mode convert \r\n to \n when reading
+    begin
+      if pfile_buff_can_read(f, False) then
+      begin
+        pfile_buff_read_char(f^, c);
+        if c <> ESC_n then // no \n after \r?
+          Exit(ESC_ri); // put skipped \r into result
+        // else \r skipped, go normal route to put \n into result
+      end;
+      // nothing left to read, so no \n after \r, put \r into result
+    end;
+    {$endif}
     Result := ord(c);
   end
   else
@@ -608,7 +631,7 @@ begin
     {$ifdef MSWINDOWS}
     if (c = ESC_r) and ((stream^.flags and pFile_MODE_BINARY) = 0) then // text mode convert \r\n to \n when reading
     begin
-      if pfile_buff_can_read(stream) then
+      if pfile_buff_can_read(stream, False) then
       begin
         pfile_buff_read_char(stream^, c);
         if c <> ESC_n then // no \n after \r?
