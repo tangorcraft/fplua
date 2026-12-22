@@ -174,7 +174,11 @@ begin
     inc(i);
   end;
 
-  if t.lastfree = nil then exit;
+  if t.lastfree = nil then
+  begin
+    set_prefix(oldp);
+    exit;
+  end;
 
   len := 1 shl t.lsizenode;
   skiped := false;
@@ -199,11 +203,14 @@ end;
 procedure print_LClosure(const cl: LClosure);
 var
   i: Integer;
+  oldp: String;
 begin
   debug_outln('<Lua Function nup=%d>',[cl.header.nupvalues]);
+  oldp := add_prefix('  ');
   print_proto(cl.p);
   for i := 0 to cl.header.nupvalues-1 do
     debug_outln('upv_%d: %s',[i, str_val(LClosure_upvalsN(@cl,i)^.v^)]);
+  set_prefix(oldp);
 end;
 
 procedure print_value(const v: TValue);
