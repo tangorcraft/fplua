@@ -24,6 +24,9 @@ procedure print_obj(const o: GCObject);
 procedure print_stack(const L: lua_State);
 procedure print_stack_line(const L: lua_State);
 procedure print_state(const L: lua_State);
+procedure print_instruction(const I: Instruction);
+procedure print_binary(const v: Cardinal); overload;
+procedure print_binary(const v: UInt64); overload;
 
 var
   debug_watch_obj: PGCObject;
@@ -32,7 +35,7 @@ var
 implementation
 
 uses
-  SysUtils, fp_lua, lobject, lstate, ltable;
+  SysUtils, fp_lua, lobject, lstate, ltable, fpluac_print_bytecodes, lopcodes;
 
 var
   _debug_counter: Int64 = 0;
@@ -225,6 +228,83 @@ begin
   tmp := luaH_getint(hvalue(tmp), LUA_RIDX_GLOBALS);
   debug_outln('<G.registry[%d]: IDX_GLOBALS>',[LUA_RIDX_GLOBALS]);
   print_value(tmp^);
+end;
+
+function op_str(const o: opcode): string;
+begin
+  Str(o:12, Result);
+end;
+
+function op_mod_str(const om: OpMode): string;
+begin
+  Str(om:6, Result);
+end;
+
+function b_mod_str(const o: opcode): string;
+var
+  om: OpArgMask;
+begin
+  om := getBMode(o);
+  Str(om:7, Result);
+end;
+
+function c_mod_str(const o: opcode): string;
+var
+  om: OpArgMask;
+begin
+  om := getCMode(o);
+  Str(om:7, Result);
+end;
+
+procedure print_instruction(const I: Instruction);
+var
+  o: OpCode;
+  a, b, c,
+  ax, bx, sbx, line: Integer;
+  om: OpMode;
+
+begin
+  print_binary(i);
+  debug_outln();
+  o := GET_OPCODE(i);
+  a := GETARG_A(i);
+  b := GETARG_B(i);
+  c := GETARG_C(i);
+  ax := GETARG_Ax(i);
+  bx := GETARG_Bx(i);
+  sbx := GETARG_sBx(i);
+  om := getOpMode(o);
+  debug_out('%s: %s A=%d T=%d',[op_str(o), op_mod_str(om), ord(testAMode(o)), ord(testTMode(o))]);
+  case om of
+    iABC: begin
+      if ISK(a) then debug_out(' a=K(%d)',[INDEXK(a)])
+      else debug_out(' a=%d',[a]);
+      if ISK(b) then debug_out(' b=K(%d)',[INDEXK(b)])
+      else debug_out(' b=%d',[b]);
+      if ISK(c) then debug_out(' c=K(%d)',[INDEXK(c)])
+      else debug_out(' c=%d',[c]);
+    end;
+    iABx: begin
+      debug_out(' a=%d bx=%d',[a, bx]);
+    end;
+    iAsBx: begin
+      debug_out(' a=%d sbx=%d',[a, sbx]);
+    end;
+    iAx: begin
+      debug_out(' ax=%d',[ax]);
+    end;
+  end;
+  debug_outln();
+end;
+
+procedure print_binary(const v: Cardinal);
+begin
+  debug_out('%-10d: %.8x %s', [v, v, BinStr(v, 32)]);
+end;
+
+procedure print_binary(const v: UInt64);
+begin
+  debug_out('%-20d: %.16x %s', [v, v, BinStr(v, 64)]);
 end;
 
 

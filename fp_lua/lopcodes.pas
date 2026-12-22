@@ -199,6 +199,7 @@ function MASK1(const n, p: Integer): Instruction;
 (* creates a mask with 'n' 0 bits at position 'p' *)
 //#define MASK0(n,p)      (~MASK1(n,p))
 function MASK0(const n, p: Integer): Instruction;
+// TODO replace these functions with constants
 
 (*
 ** the following macros help to manipulate instructions
@@ -370,7 +371,7 @@ end;
 
 function MASK0(const n, p: Integer): Instruction;
 begin
-  Result := not // MASK1(n,p)
+  Result := not (// MASK1(n,p)
     (
       not( (not Instruction(0)) shl (n) )
     )
@@ -378,7 +379,7 @@ begin
     (
       p
     )
-  ;
+  );
 end;
 
 //#define GET_OPCODE(i)   (cast(OpCode, ((i)>>POS_OP) & MASK1(SIZE_OP,0)))
