@@ -1297,7 +1297,7 @@ var
   //      ISK(GETARG_C(i)) ? k+INDEXK(GETARG_C(i)) : base+GETARG_C(i))
   function RKC(): StkId; inline;
   begin
-    lua_assert(getCMode(GET_OPCODE(i)) = OpArgR);
+    lua_assert(getCMode(GET_OPCODE(i)) = OpArgK);
     if ISK(GETARG_C(i)) then
       Result := k + INDEXK(GETARG_C(i))
     else

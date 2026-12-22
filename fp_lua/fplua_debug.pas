@@ -19,6 +19,7 @@ procedure debug_outln(const fmt: String; const args: array of const); overload;
 function debug_counter(): Int64;
 
 procedure print_table(const t: Table);
+procedure print_LClosure(const cl: LClosure);
 procedure print_value(const v: TValue);
 procedure print_obj(const o: GCObject);
 procedure print_stack(const L: lua_State);
@@ -27,6 +28,7 @@ procedure print_state(const L: lua_State);
 procedure print_instruction(const I: Instruction);
 procedure print_binary(const v: Cardinal); overload;
 procedure print_binary(const v: UInt64); overload;
+procedure print_proto(const f: PProto);
 
 var
   debug_watch_obj: PGCObject;
@@ -39,6 +41,28 @@ uses
 
 var
   _debug_counter: Int64 = 0;
+  prefix: string = '';
+  prefix_line: Boolean = True;
+
+function add_prefix(const add: String): String;
+begin
+  Result := Copy(prefix, 1, MaxInt);
+  prefix := prefix + add;
+end;
+
+procedure set_prefix(const s: string);
+begin
+  prefix := s;
+end;
+
+procedure do_prefix();
+begin
+  if prefix_line then
+  begin
+    Write(StdErr, prefix);
+    prefix_line := False;
+  end;
+end;
 
 function str_type(const tt: Integer): String;
 begin
@@ -91,22 +115,28 @@ end;
 
 procedure debug_out(const msg: String);
 begin
+  do_prefix();
   Write(StdErr, msg);
 end;
 
 procedure debug_out(const fmt: String; const args: array of const);
 begin
+  do_prefix();
   Write(StdErr, Format(fmt, args));
 end;
 
 procedure debug_outln(const msg: String);
 begin
+  do_prefix();
   Writeln(StdErr, msg);
+  prefix_line := True;
 end;
 
 procedure debug_outln(const fmt: String; const args: array of const);
 begin
+  do_prefix();
   Writeln(StdErr, Format(fmt, args));
+  prefix_line := True;
 end;
 
 function debug_counter(): Int64;
@@ -121,9 +151,11 @@ var
   v: PTValue;
   n: PNode;
   skiped: Boolean;
+  oldp: String;
 begin
   debug_outln( '<table>{%.4d} array: %d hash: %d',
                [t.header.debug_index, t.sizearray, (1 shl t.lsizenode) - ord(t.lastfree = nil)]);
+  oldp := add_prefix('  ');
   skiped := false;
   i := 0;
   while i < t.sizearray do
@@ -161,12 +193,25 @@ begin
       skiped := True;
     end;
   end;
+  set_prefix(oldp);
+end;
+
+procedure print_LClosure(const cl: LClosure);
+var
+  i: Integer;
+begin
+  debug_outln('<Lua Function nup=%d>',[cl.header.nupvalues]);
+  print_proto(cl.p);
+  for i := 0 to cl.header.nupvalues-1 do
+    debug_outln('upv_%d: %s',[i, str_val(LClosure_upvalsN(@cl,i)^.v^)]);
 end;
 
 procedure print_value(const v: TValue);
 begin
   if ttistable(@v) then
     print_table(hvalue(@v)^)
+  else if ttisLclosure(@v) then
+    print_LClosure(clLvalue(@v)^)
   else
     debug_outln(str_val(v));
 end;
@@ -305,6 +350,11 @@ end;
 procedure print_binary(const v: UInt64);
 begin
   debug_out('%-20d: %.16x %s', [v, v, BinStr(v, 64)]);
+end;
+
+procedure print_proto(const f: PProto);
+begin
+  PrintFunction(f, True);
 end;
 
 

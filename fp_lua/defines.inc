@@ -12,7 +12,11 @@
 {$define HARDSTACKTESTS}
 {$define HARDMEMTESTS}
 
-{$inline on}
+{$ifdef LUA_DEBUG}
+  {$inline off}
+{$else}
+  {$inline on}
+{$endif}
 {$pointermath on}
 
 {$i fplua_config.inc}

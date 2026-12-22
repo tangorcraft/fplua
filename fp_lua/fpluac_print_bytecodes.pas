@@ -16,14 +16,37 @@ procedure PrintFunction(const f: PProto; const full: Boolean);
 implementation
 
 uses
+  {$ifdef LUA_DEBUG}fplua_debug,{$endif}
   SysUtils, fplua_sysutils,
   lobject, lctype, ldebug, lopcodes;
 
 //#define VOID(p)       ((const void*)(p))
 
+procedure print(const msg: String);
+begin
+  {$ifdef LUA_DEBUG}
+  debug_out(msg);
+  {$else}
+  Write(msg);
+  {$endif}
+end;
+
+procedure println(const msg: String = '');
+begin
+  {$ifdef LUA_DEBUG}
+  debug_outln(msg);
+  {$else}
+  Writeln(msg);
+  {$endif}
+end;
+
 procedure printf(const f: string; const arg: array of const);
 begin
+  {$ifdef LUA_DEBUG}
+  debug_out(f,arg);
+  {$else}
   Write(Format(f, arg));
+  {$endif}
 end;
 
 //static void PrintString(const TString* ts)
@@ -36,29 +59,29 @@ begin
  s := getstr(ts);
  n := tsslen(ts);
  //printf("%c",'"');
- Write('"');
+ print('"');
  for i := 0 to n-1 do
  begin
   c := s[i];
   case (c) of
-   '"':  Write('\"');
-   '\': Write('\\');
-   ESC_a: Write('\a');
-   ESC_b: Write('\b');
-   ESC_f: Write('\f');
-   ESC_n: Write('\n');
-   ESC_r: Write('\r');
-   ESC_t: Write('\t');
-   ESC_v: Write('\v');
+   '"':  print('\"');
+   '\': print('\\');
+   ESC_a: print('\a');
+   ESC_b: print('\b');
+   ESC_f: print('\f');
+   ESC_n: print('\n');
+   ESC_r: print('\r');
+   ESC_t: print('\t');
+   ESC_v: print('\v');
    else
      if lisprint(ord(c)) then
-       Write(c)
+       print(c)
      else
        printf('\%.3d',[ord(c)]);
   end;
  end;
  //printf("%c",'"');
- Write('"');
+ print('"');
 end;
 
 //static void PrintConstant(const Proto* f, int i)
@@ -71,21 +94,21 @@ begin
  o := @f^.k[i];
  case (ttype(o)) of
   LUA_TNIL:
-    Write('nil');
+    print('nil');
   LUA_TBOOLEAN: begin
     if bvalue(o) then
-      Write('true')
+      print('true')
     else
-      Write('false');
+      print('false');
   end;
   LUA_TNUMFLT:
   begin
     //char buff[100];
     buff_ :=  Format(LUA_NUMBER_FMT, [fltvalue(o)]);
-    Write(buff_);
+    print(buff_);
     buff := PChar(buff_);
     if (buff[strspn(buff,'-0123456789')] = #0) then
-      Write('.0');
+      print('.0');
   end;
   LUA_TNUMINT:
     printf(LUA_INTEGER_FMT, [ivalue(o)]);
@@ -138,7 +161,7 @@ begin
   printf(ESC_t+'%d'+ESC_t, [pc+1]);
   if (line>0) then
     printf('[%d]'+ESC_t, [line])
-  else Write('[-]'+ESC_t);
+  else print('[-]'+ESC_t);
   printf('%-9s'+ESC_t, [luaP_opnames[ord(o)]]);
   case (getOpMode(o)) of
     iABC: begin
@@ -172,7 +195,7 @@ begin
   end;
   case (o) of
     OP_LOADK: begin
-      Write(ESC_t+'; ');
+      print(ESC_t+'; ');
       PrintConstant(f, bx);
     end;
     OP_GETUPVAL,
@@ -182,7 +205,7 @@ begin
       printf(ESC_t+'; %s',[UPVALNAME(b)]);
       if (ISK(c)) then
       begin
-        Write(' ');
+        print(' ');
         PrintConstant(f, INDEXK(c));
       end;
     end;
@@ -190,12 +213,12 @@ begin
       printf(ESC_t+'; %s',[UPVALNAME(a)]);
       if (ISK(b)) then
       begin
-        Write(' ');
+        print(' ');
         PrintConstant(f,INDEXK(b));
       end;
       if (ISK(c)) then
       begin
-        Write(' ');
+        print(' ');
         PrintConstant(f,INDEXK(c));
       end;
     end;
@@ -203,7 +226,7 @@ begin
     OP_SELF: begin
       if (ISK(c)) then
       begin
-        Write(ESC_t+'; ');
+        print(ESC_t+'; ');
         PrintConstant(f,INDEXK(c));
       end;
     end;
@@ -225,14 +248,14 @@ begin
     OP_LE: begin
       if ISK(b) or ISK(c) then
       begin
-        Write(ESC_t+'; ');
+        print(ESC_t+'; ');
         if (ISK(b)) then
           PrintConstant(f,INDEXK(b))
-        else Write('-');
-        Write(' ');
+        else print('-');
+        print(' ');
         if (ISK(c)) then
           PrintConstant(f,INDEXK(c))
-        else Write('-');
+        else print('-');
       end
     end;
     OP_JMP,
@@ -251,11 +274,11 @@ begin
       else printf(ESC_t+'; %d', [c]);
     end;
     OP_EXTRAARG: begin
-      Write(ESC_t+'; ');
+      print(ESC_t+'; ');
       PrintConstant(f, ax);
     end;
   end;
-  WriteLn;
+  printLn;
   inc(pc);
  end;
 end;
@@ -286,11 +309,11 @@ begin
    s := '(string)';
  if (f^.linedefined=0) then
    tmp := 'main' else tmp := 'function';
- WriteLn();
+ printLn();
  printf('%s <%s:%d,%d> (%d instruction%s at %p)',
         [tmp, s, f^.linedefined, f^.lastlinedefined,
         f^.sizecode,SS(f^.sizecode),Pointer(f)]);
- WriteLn();
+ printLn();
  if f^.is_vararg <> 0 then
    tmp := '+' else tmp := '';
  printf('%d%s param%s, %d slot%s, %d upvalue%s, ',
@@ -301,7 +324,7 @@ begin
         [f^.sizelocvars, SS(f^.sizelocvars),
         f^.sizek, SS(f^.sizek),
         f^.sizep, SS(f^.sizep)]);
- WriteLn();
+ printLn();
 end;
 
 //static void PrintDebug(const Proto* f)
@@ -319,30 +342,30 @@ var
 begin
   n := f^.sizek;
   printf('constants (%d) for %p:',[n,Pointer(f)]);
-  WriteLn();
+  printLn();
   for i := 0 to n-1 do
   begin
     printf(ESC_t+'%d'+ESC_t,[i+1]);
     PrintConstant(f,i);
-    WriteLn();
+    printLn();
   end;
   n := f^.sizelocvars;
   printf('locals (%d) for %p:',[n,Pointer(f)]);
-  WriteLn();
+  printLn();
   for i := 0 to n-1 do
   begin
     printf(ESC_t+'%d'+ESC_t+'%s'+ESC_t+'%d'+ESC_t+'%d',
           [i, getstr(f^.locvars[i].varname), f^.locvars[i].startpc+1, f^.locvars[i].endpc+1]);
-    WriteLn();
+    printLn();
   end;
   n := f^.sizeupvalues;
   printf('upvalues (%d) for %p:',[n,Pointer(f)]);
-  writeln();
+  println();
   for i := 0 to n-1 do
   begin
     printf(ESC_t+'%d'+ESC_t+'%s'+ESC_t+'%d'+ESC_t+'%d',
           [i, UPVALNAME(i), f^.upvalues[i].instack, f^.upvalues[i].idx]);
-    WriteLn();
+    printLn();
   end;
 end;
 
