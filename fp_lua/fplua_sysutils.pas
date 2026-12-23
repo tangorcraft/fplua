@@ -23,6 +23,7 @@ function strpbrk(const dest: PChar; const breakset: PChar): PChar;
 function strpbrk(const dest: PChar; const breakset: Tchar_set): PChar;
 function strspn(const str1, str2: PChar): SizeUInt;
 function strspn(const str1: PChar; const str2_set: Tchar_set): SizeUInt;
+function strchr(const str: PChar; const c: Char): Boolean;
 function strerror(const err: integer): PChar;
 function errno: Integer;
 
@@ -126,6 +127,11 @@ begin
       Exit;
     inc(Result);
   end;
+end;
+
+function strchr(const str: PChar; const c: Char): Boolean;
+begin
+  Result := strscan(str, c) <> nil;
 end;
 
 function strerror(const err: integer): PChar;

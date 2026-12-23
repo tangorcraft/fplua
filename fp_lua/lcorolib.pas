@@ -152,7 +152,7 @@ begin
       LUA_YIELD:
         lua_pushliteral(L, 'suspended');
       LUA_OK: begin
-        if (lua_getstack(co, 0, @ar) > 0) then //* does it have frames? */
+        if (lua_getstack(co, 0, @ar)) then //* does it have frames? */
           lua_pushliteral(L, 'normal')  //* it is running */
         else if (lua_gettop(co) = 0) then
           lua_pushliteral(L, 'dead')

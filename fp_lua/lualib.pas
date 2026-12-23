@@ -44,8 +44,6 @@ const LUA_MATHLIBNAME = 'math';
 function luaopen_math(const L: Plua_State): Integer;
 
 const LUA_DBLIBNAME = 'debug';
-//LUAMOD_API int (luaopen_debug) (lua_State *L);
-function luaopen_debug(const L: Plua_State): Integer;
 
 const LUA_LOADLIBNAME = 'package';
 //LUAMOD_API int (luaopen_package) (lua_State *L);
@@ -65,7 +63,7 @@ implementation
 
 uses
   fp_lua,
-  lauxlib, lbaselib, lbitlib, lcorolib;
+  lauxlib, lbaselib, {$ifdef LUA_COMPAT_BITLIB}lbitlib,{$endif} lcorolib, ldblib;
 
 function luaopen_table(const L: Plua_State): Integer;
 begin
@@ -93,11 +91,6 @@ begin
 end;
 
 function luaopen_math(const L: Plua_State): Integer;
-begin
-  Result := 0;
-end;
-
-function luaopen_debug(const L: Plua_State): Integer;
 begin
   Result := 0;
 end;

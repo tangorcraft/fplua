@@ -457,7 +457,7 @@ function luai_numisnan(const a: lua_Number): Boolean;
 //LUA_API const char *(lua_getupvalue) (lua_State *L, int funcindex, int n);
 //LUA_API const char *(lua_setupvalue) (lua_State *L, int funcindex, int n);
 
-function lua_getstack(const L: Plua_State; level: Integer; const ar: Plua_Debug): Integer;
+function lua_getstack(const L: Plua_State; level: Integer; const ar: Plua_Debug): Boolean;
 function lua_getinfo(const L: Plua_State; what: PChar; const ar: Plua_Debug): Boolean;
 function lua_getlocal(const L: Plua_State; const ar: Plua_Debug; const n: Integer): PChar;
 function lua_setlocal(const L: Plua_State; const ar: Plua_Debug; const n: Integer): PChar;
@@ -2131,12 +2131,12 @@ begin
   Result := IsNan(a);
 end;
 
-function lua_getstack(const L: Plua_State; level: Integer; const ar: Plua_Debug): Integer;
+function lua_getstack(const L: Plua_State; level: Integer; const ar: Plua_Debug): Boolean;
 var
-  status: Integer;
+  status: Boolean;
   ci: PCallInfo;
 begin
-  if (level < 0) then Exit(0);  //* invalid (negative) level */
+  if (level < 0) then Exit(False);  //* invalid (negative) level */
   lua_lock(L);
   ci := L^.ci;
   while (level > 0) and (ci <> @L^.base_ci) do
@@ -2146,10 +2146,10 @@ begin
   end;
   if (level = 0) and (ci <> @L^.base_ci) then //* level found? */
   begin
-    status := 1;
+    status := True;
     ar^.i_ci := ci;
   end
-  else status := 0;  //* no such level */
+  else status := False;  //* no such level */
   lua_unlock(L);
   Result := status;
 end;

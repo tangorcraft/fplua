@@ -455,7 +455,7 @@ begin
   li := 1;
   le := 1;
   //* find an upper bound */
-  while (lua_getstack(L, le, @ar) <> 0) do
+  while (lua_getstack(L, le, @ar)) do
   begin
     li := le;
     le := le * 2;
@@ -464,7 +464,7 @@ begin
   while (li < le) do
   begin
     m := (li + le) div 2;
-    if (lua_getstack(L, m, @ar) <> 0) then
+    if (lua_getstack(L, m, @ar)) then
       li := m + 1
     else
       le := m;
@@ -570,7 +570,7 @@ function luaL_argerror(const L: Plua_State; arg: Integer; const extramsg: PChar)
 var
   ar: lua_Debug;
 begin
-  if (lua_getstack(L, 0, @ar) = 0) then //* no stack frame? */
+  if (not lua_getstack(L, 0, @ar)) then //* no stack frame? */
     Exit( luaL_error(L, 'bad argument #%d (%s)', [arg, extramsg]) );
   lua_getinfo(L, 'n', @ar);
   if (strcomp(ar.namewhat, 'method') = 0) then
@@ -1214,7 +1214,7 @@ begin
     lua_pushfstring(L, '%s'+ESC_n, [msg]);
   luaL_checkstack(L, 10, Nil);
   lua_pushliteral(L, 'stack traceback:');
-  while (lua_getstack(L1, level, @ar) <> 0) do
+  while (lua_getstack(L1, level, @ar)) do
   begin
     inc(level);
     if (n1 = 0) then  //* too many levels? */
