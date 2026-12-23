@@ -34,8 +34,7 @@ with another program with this project is not considered;
   * (Big maybe) Upgrade to latest Lua versions;
 
 * Translating code
-  * TODO `luac.c`
-  * TODO libs: `lbitlib.c lcorolib.c ldblib.c liolib.c lmathlib.c loadlib.c loslib.c lstrlib.c ltablib.c lutf8lib.c`
+  * TODO libs: `lcorolib.c ldblib.c liolib.c lmathlib.c loadlib.c loslib.c lstrlib.c ltablib.c lutf8lib.c`
 
 ## Support this project
 

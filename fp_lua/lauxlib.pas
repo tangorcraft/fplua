@@ -153,9 +153,9 @@ procedure luaL_requiref(const L: Plua_State; const modname: PChar; const openf: 
 *)
 
 
-procedure luaL_newlibtable(const L: Plua_State; const l_: array of luaL_Reg);
+procedure luaL_newlibtable(const L: Plua_State; const lst: array of luaL_Reg);
 
-procedure luaL_newlib(const L: Plua_State; const l_: array of luaL_Reg);
+procedure luaL_newlib(const L: Plua_State; const lst: array of luaL_Reg);
 
 procedure luaL_argcheck(const L: Plua_State; const cond: Boolean; const arg: Integer;
   const extramsg: PChar);
@@ -1270,19 +1270,19 @@ end;
 
 //#define luaL_newlibtable(L,l)   \
 //  lua_createtable(L, 0, sizeof(l)/sizeof((l)[0]) - 1)
-procedure luaL_newlibtable(const L: Plua_State; const l_: array of luaL_Reg);
+procedure luaL_newlibtable(const L: Plua_State; const lst: array of luaL_Reg);
 begin
-  //lua_createtable(L, 0, length(l_) - 1);
-  lua_createtable(L, 0, high(l_));
+  //lua_createtable(L, 0, length(lst) - 1);
+  lua_createtable(L, 0, high(lst));
 end;
 
 //#define luaL_newlib(L,l)  \
 //  (luaL_checkversion(L), luaL_newlibtable(L,l), luaL_setfuncs(L,l,0))
-procedure luaL_newlib(const L: Plua_State; const l_: array of luaL_Reg);
+procedure luaL_newlib(const L: Plua_State; const lst: array of luaL_Reg);
 begin
   luaL_checkversion(L);
-  luaL_newlibtable(L,l_);
-  luaL_setfuncs(L,@l_[0],0);
+  luaL_newlibtable(L,lst);
+  luaL_setfuncs(L,@lst[0],0);
 end;
 
 //#define luaL_argcheck(L, cond,arg,extramsg)     \

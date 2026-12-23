@@ -32,7 +32,7 @@ const
 (* thread status *)
 const
   LUA_OK        = 0;
-  LUA_YIELD     = 1;
+  LUA_YIELD     = 1; // 'lua_yield' function is called 'lua_yield0' (pascal is case insensitive)
   LUA_ERRRUN    = 2;
   LUA_ERRSYNTAX = 3;
   LUA_ERRMEM    = 4;
@@ -661,6 +661,7 @@ operator :=(B: Boolean): lu_int; inline;
 implementation
 
 uses
+  {$ifdef LUA_DEBUG}fplua_debug,{$endif}
   SysUtils, lctype;
 
 function l_floor(const x: Single): Single;
@@ -816,6 +817,9 @@ begin
   {$ifdef FPLUA_ASSERT}
   if not c then
   begin
+    {$ifdef LUA_DEBUG}
+    debug_outln('Debug: Lua assertion failed!');
+    {$endif}
     if Assigned(fplua_assert) then
       fplua_assert(c)
     else raise EAssertionFailed.Create('fp-lua assert') at
@@ -833,6 +837,9 @@ begin
   {$ifdef FPLUA_ASSERT}
   if not c then
   begin
+    {$ifdef LUA_DEBUG}
+    debug_outln('Debug: Lua assertion failed!');
+    {$endif}
     if Assigned(fplua_assert) then
       fplua_assert(c)
     else raise EAssertionFailed.Create('fp-lua assert') at

@@ -16,8 +16,6 @@ const
 
 
 const LUA_COLIBNAME = 'coroutine';
-//LUAMOD_API int (luaopen_coroutine) (lua_State *L);
-function luaopen_coroutine(const L: Plua_State): Integer;
 
 const LUA_TABLIBNAME = 'table';
 //LUAMOD_API int (luaopen_table) (lua_State *L);
@@ -67,12 +65,7 @@ implementation
 
 uses
   fp_lua,
-  lauxlib, lbaselib, lbitlib;
-
-function luaopen_coroutine(const L: Plua_State): Integer;
-begin
-  Result := 0;
-end;
+  lauxlib, lbaselib, lbitlib, lcorolib;
 
 function luaopen_table(const L: Plua_State): Integer;
 begin

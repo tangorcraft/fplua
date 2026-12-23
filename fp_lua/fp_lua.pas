@@ -142,7 +142,7 @@ function lua_pushfstring(const L: Plua_State; const fmt: PChar; const args: arra
 procedure lua_pushcclosure(const L: Plua_State; const fn: lua_CFunction; n: Integer);
 procedure lua_pushboolean(const L: Plua_State; const b: Boolean);
 procedure lua_pushlightuserdata(const L: Plua_State; const p: Pointer);
-function lua_pushthread(const L: Plua_State): Integer;
+function lua_pushthread(const L: Plua_State): Boolean;
 
 (*
 ** get functions (Lua -> stack)
@@ -240,7 +240,7 @@ function lua_yieldk(const L: Plua_State; const nresults: Integer;
   const ctx: lua_KContext; const k: lua_KFunction): Integer;
 function lua_resume(const L, from: Plua_State; const narg: Integer): Integer;
 function lua_status(const L: Plua_State): Integer;
-function lua_isyieldable(const L: Plua_State): lu_int;
+function lua_isyieldable(const L: Plua_State): Boolean;
 
 // lua_yield -> lua_yield0 because there is LUA_YIELD constant (pascal is case insensitive)
 function lua_yield0(const L: Plua_State; const n: Integer): Integer;
@@ -1137,13 +1137,13 @@ begin
   lua_unlock(L);
 end;
 
-function lua_pushthread(const L: Plua_State): Integer;
+function lua_pushthread(const L: Plua_State): Boolean;
 begin
   lua_lock(L);
   setthvalue(L, L^.top, L);
   api_incr_top(L);
   lua_unlock(L);
-  Result := lu_int(G(L)^.mainthread = L);
+  Result := (G(L)^.mainthread = L);
 end;
 
 //static int auxgetstr (lua_State *L, const TValue *t, const char *k)
@@ -1668,7 +1668,7 @@ begin
   Result := L^.status;
 end;
 
-function lua_isyieldable(const L: Plua_State): lu_int;
+function lua_isyieldable(const L: Plua_State): Boolean;
 begin
   Result := ldo.lua_isyieldable(L);
 end;

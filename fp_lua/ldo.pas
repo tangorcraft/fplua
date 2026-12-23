@@ -83,7 +83,7 @@ function luaD_rawrunprotected(const L: Plua_State; const f: Pfunc; const ud: Poi
 function lua_yieldk(const L: Plua_State; const nresults: Integer;
   const ctx: lua_KContext; const k: lua_KFunction): Integer;
 function lua_resume(const L, from: Plua_State; const nargs: Integer): Integer;
-function lua_isyieldable(const L: Plua_State): lu_int;
+function lua_isyieldable(const L: Plua_State): Boolean;
 
 implementation
 
@@ -1060,7 +1060,7 @@ begin
   Result := status;
 end;
 
-function lua_isyieldable(const L: Plua_State): lu_int;
+function lua_isyieldable(const L: Plua_State): Boolean;
 begin
   Result := (L^.nny = 0);
 end;
