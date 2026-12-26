@@ -16,9 +16,10 @@ uses
   Windows,
   {$endif}
   {$ifdef LUA_DEBUG}fplua_debug,{$endif}
-  SysUtils, fp_lua, lopcodes, fplua_common, fplua_types, lobject, lfunc, lstate, ltm, lzio, lmem,
-  ldo, lctype, lgc, lapi, lauxlib, llex, fplua_lp_common, lparser, lcode, ldebug, lstring,
-  ltable, lualib, lundump, lvm, fplua_sysutils, lbaselib, lbitlib, lcorolib, ldblib, liolib;
+  SysUtils, fp_lua, lopcodes, fplua_common, fplua_types, lobject, lfunc, lstate, ltm, lzio,
+  lmem, ldo, lctype, lgc, lapi, lauxlib, llex, fplua_lp_common, lparser, lcode, ldebug, lstring,
+  ltable, lualib, lundump, lvm, fplua_sysutils, lbaselib, lbitlib, lcorolib, ldblib, liolib,
+  lmathlib;
 
 //#if !defined(LUA_PROMPT)
 const

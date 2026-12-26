@@ -89,8 +89,8 @@ function lua_isuserdata(const L: Plua_State; const idx: Integer): Boolean;
 function lua_type(const L: Plua_State; const idx: Integer): lu_int;
 function lua_typename(const L: Plua_State; const tp: Integer): PChar;
 
-function lua_tonumberx(const L: Plua_State; const idx: Integer; const pisnum: Plu_int): lua_Number;
-function lua_tointegerx(const L: Plua_State; const idx: Integer; const pisnum: Plu_int): lua_Integer;
+function lua_tonumberx(const L: Plua_State; const idx: Integer; const pisnum: PBoolean): lua_Number;
+function lua_tointegerx(const L: Plua_State; const idx: Integer; const pisnum: PBoolean): lua_Integer;
 function lua_toboolean(const L: Plua_State; const idx: Integer): Boolean;
 function lua_tolstring(const L: Plua_State; const idx: Integer; const len: PSizeUInt): PChar;
 function lua_rawlen(const L: Plua_State; const idx: Integer): SizeUInt;
@@ -328,7 +328,7 @@ procedure lua_replace(const L: Plua_State; const idx: Integer);
 *)
 {$ifdef LUA_COMPAT_APIINTCASTS}
 procedure lua_pushunsigned(const L: Plua_State; const n: lua_Unsigned);
-function lua_tounsignedx(const L: Plua_State; const idx: Integer; const isnum: PInteger): lua_Unsigned;
+function lua_tounsignedx(const L: Plua_State; const idx: Integer; const isnum: PBoolean): lua_Unsigned;
 function lua_tounsigned(const L: Plua_State; const idx: Integer): lua_Unsigned;
 {$endif}
 (* }============================================================== *)
@@ -835,28 +835,28 @@ begin
 end;
 
 function lua_tonumberx(const L: Plua_State; const idx: Integer;
-  const pisnum: Plu_int): lua_Number;
+  const pisnum: PBoolean): lua_Number;
 var
   o: PTValue;
-  isnum: lu_int;
+  isnum: Boolean;
 begin
   o := index2addr(L, idx);
   isnum := tonumber(o, Result);
-  if (isnum = 0) then
+  if (not isnum) then
     Result := 0;  //* call to 'tonumber' may change 'n' even if it fails */
   if (pisnum <> nil) then
     pisnum^ := isnum;
 end;
 
 function lua_tointegerx(const L: Plua_State; const idx: Integer;
-  const pisnum: Plu_int): lua_Integer;
+  const pisnum: PBoolean): lua_Integer;
 var
   o: PTValue;
-  isnum: lu_int;
+  isnum: Boolean;
 begin
   o := index2addr(L, idx);
   isnum := tointeger(o, Result);
-  if (isnum = 0) then
+  if (not isnum) then
     Result := 0;  //* call to 'tointeger' may change 'n' even if it fails */
   if (pisnum <> nil) then
     pisnum^ := isnum;
@@ -1959,7 +1959,7 @@ end;
 
 //#define lua_tounsignedx(L,i,is) ((lua_Unsigned)lua_tointegerx(L,i,is))
 function lua_tounsignedx(const L: Plua_State; const idx: Integer;
-  const isnum: PInteger): lua_Unsigned;
+  const isnum: PBoolean): lua_Unsigned;
 begin
   Result := lua_Unsigned(lua_tointegerx(L,idx,isnum))
 end;

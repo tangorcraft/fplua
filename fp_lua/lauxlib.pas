@@ -619,10 +619,10 @@ end;
 
 function luaL_checknumber(const L: Plua_State; const arg: Integer): lua_Number;
 var
-  isnum: lu_int;
+  isnum: Boolean;
 begin
   Result := lua_tonumberx(L, arg, @isnum);
-  if (isnum = 0) then
+  if (not isnum) then
     tag_error(L, arg, LUA_TNUMBER);
 end;
 
@@ -647,10 +647,10 @@ end;
 
 function luaL_checkinteger(const L: Plua_State; const arg: Integer): lua_Integer;
 var
-  isnum: lu_int;
+  isnum: Boolean;
 begin
   Result := lua_tointegerx(L, arg, @isnum);
-  if (isnum = 0) then
+  if (not isnum) then
     interror(L, arg);
 end;
 
@@ -1128,15 +1128,13 @@ end;
 
 function luaL_len(const L: Plua_State; const idx: Integer): lua_Integer;
 var
-  isnum: lu_int;
+  isnum: Boolean;
 begin
-  //lua_Integer l;
   lua_len(L, idx);
   Result := lua_tointegerx(L, -1, @isnum);
-  if (isnum = 0) then
+  if (not isnum) then
     luaL_error(L, 'object length is not an integer');
   lua_pop(L, 1);  //* remove object */
-  //return l;
 end;
 
 function luaL_gsub(const L: Plua_State; s, p, r: PChar): PChar;
