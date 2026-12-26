@@ -22,8 +22,6 @@ const LUA_TABLIBNAME = 'table';
 function luaopen_table(const L: Plua_State): Integer;
 
 const LUA_IOLIBNAME = 'io';
-//LUAMOD_API int (luaopen_io) (lua_State *L);
-function luaopen_io(const L: Plua_State): Integer;
 
 const LUA_OSLIBNAME = 'os';
 //LUAMOD_API int (luaopen_os) (lua_State *L);
@@ -63,14 +61,10 @@ implementation
 
 uses
   fp_lua,
-  lauxlib, lbaselib, {$ifdef LUA_COMPAT_BITLIB}lbitlib,{$endif} lcorolib, ldblib;
+  lauxlib, lbaselib, {$ifdef LUA_COMPAT_BITLIB}lbitlib,{$endif} lcorolib, ldblib,
+  liolib;
 
 function luaopen_table(const L: Plua_State): Integer;
-begin
-  Result := 0;
-end;
-
-function luaopen_io(const L: Plua_State): Integer;
 begin
   Result := 0;
 end;

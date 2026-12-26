@@ -95,7 +95,7 @@ function luaL_checkoption(const L: Plua_State; const arg: Integer; const def: PC
 
 //LUALIB_API int (luaL_fileresult) (lua_State *L, int stat, const char *fname);
 //LUALIB_API int (luaL_execresult) (lua_State *L, int stat);
-function luaL_fileresult(const L: Plua_State; const stat: lu_int; const fname: PChar): Integer;
+function luaL_fileresult(const L: Plua_State; const stat: Boolean; const fname: PChar): Integer;
 function luaL_execresult(const L: Plua_State; const stat: lu_int): Integer;
 
 (* predefined references *)
@@ -317,6 +317,7 @@ function luaL_optlong(const L: Plua_State; const arg: Integer;
 implementation
 
 uses
+  {$ifdef LUA_DEBUG}fplua_debug,{$endif}
   SysUtils, fp_lua, lctype;
 
 type
@@ -797,12 +798,12 @@ begin
   Result := luaL_argerror(L, arg, lua_pushfstring(L, 'invalid option "%s"', [name]));
 end;
 
-function luaL_fileresult(const L: Plua_State; const stat: lu_int; const fname: PChar): Integer;
+function luaL_fileresult(const L: Plua_State; const stat: Boolean; const fname: PChar): Integer;
 var
   en: Integer;
 begin
   en := errno; //* calls to Lua API may change this value */
-  if (stat <> 0) then
+  if (stat) then
   begin
     lua_pushboolean(L, 1);
     Result := 1;

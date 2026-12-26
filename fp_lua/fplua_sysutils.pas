@@ -8,11 +8,24 @@ unit fplua_sysutils;
 interface
 
 uses
+  {$ifdef MSWINDOWS}Windows,{$endif}
   fplua_common, fplua_types;
 
 const
   BUFSIZ = 8192;
   EOF = -1;
+
+  TMP_MAX = $FFFFF;
+
+  {$ifdef MSWINDOWS}
+  SEEK_SET = FILE_BEGIN;
+  SEEK_CUR = FILE_CURRENT;
+  SEEK_END = FILE_END;
+
+  _IONBF = 0; // no buff
+  _IOFBF = 1; // full buff
+  _IOLBF = 2; // line buff
+  {$endif}
 
 type
   Tchar_set = set of AnsiChar;
@@ -48,20 +61,29 @@ function pStdOut(const Binary: Boolean = False): pFile;
 function pStdErr(const Binary: Boolean = False): pFile;
 
 function getc(const f: pFile): Integer;
+function ungetc(const ch: Integer; const f: pFile): Integer;
+function setvbuf(const f: pFile; const buff: Pointer; const mode: Integer;
+  const size: SizeUInt): Integer;
+function fflush(const f: pFile): Integer;
 function fEof(const f: pFile): Boolean;
 function fRead(const f: pFile; Buf: Pointer; count: Integer): Integer;
 function fWrite(const f: pFile; Buf: Pointer; count: Integer): Integer;
-function fopen(const fn, mode: PChar): pFile;
+function fPrintf(const f: pFile; const fmt: string; const args: array of const): Integer;
+function fopen(const fn: PChar; mode: PChar): pFile;
 function freopen(const fn, mode: PChar; var f: pFile): pFile;
+function fseek64(const f: pFile; offset: Int64; const whence: Integer): Integer;
+function ftell64(const f: pFile): Int64;
 function fclose(var f: pFile): Integer;
 function ferror(const f: pFile): Integer;
+procedure clearerr(const f: pFile);
 
 function fgets(s: PChar; count: Integer; const stream: pFile): PChar;
+
+function tmpfile(): pFile;
 
 implementation
 
 uses
-  {$ifdef MSWINDOWS}Windows,{$endif}
   {$ifdef UNIX}unistd,{$endif}
   SysUtils, lctype;
 
@@ -196,8 +218,13 @@ const
   pFile_CAN_READ    = $10;
   pFile_CAN_WRITE   = $20;
 //  pFile_CAN_SEEK    = $40;
+  pFile_TEMP_FILE   = $80;
+  // flags for pFile_handle_open
+  pFile_OPEN_CREATE = $0100;
+  pFile_OPEN_CLEAR  = $0200;
 
   FILE_BUFF_MIN = 8;
+  FILE_BUFF_DEFAULT = 128;
 
 function new_pfile(buff_size: Word): pFile;
 begin
@@ -375,11 +402,55 @@ begin
   Result := ht_invalid;
 end;
 
+function pfile_handle_open(const fname: PChar; const flags: Cardinal): pFile;
+var
+  h: THandle;
+  {$ifdef MSWINDOWS}
+  access, dispo, attr, share: DWORD;
+  {$endif}
+begin
+  {$ifdef MSWINDOWS}
+  access := 0;
+
+  if (flags and pFile_CAN_READ) <> 0 then
+    access := access or GENERIC_READ;
+  if (flags and pFile_CAN_WRITE) <> 0 then
+    access := access or GENERIC_WRITE;
+  if (flags and pFile_OPEN_CREATE) <> 0 then // can create new file
+  begin
+    if (flags and pFile_OPEN_CLEAR) <> 0 then // new file overwrite existing
+      dispo := CREATE_ALWAYS
+    else
+      dispo := OPEN_ALWAYS;
+  end
+  else
+    dispo := OPEN_EXISTING;
+  attr := FILE_ATTRIBUTE_NORMAL;
+  if (flags and pFile_TEMP_FILE) <> 0 then
+  begin
+    attr := attr or FILE_FLAG_DELETE_ON_CLOSE;
+    share := 0;
+  end
+  else
+    share := FILE_SHARE_READ or FILE_SHARE_WRITE;
+  h := CreateFile(fname, access, share, nil, dispo, attr, 0);
+  if h <> INVALID_HANDLE_VALUE then
+  begin
+    Result := new_pfile(FILE_BUFF_DEFAULT);
+    Result^.h := h;
+    Result^.htype := HandleType(h);
+    Result^.flags := flags and $FF;
+  end
+  else
+    Result := nil;
+  {$endif}
+end;
+
 function pStdIn(const Binary: Boolean): pFile;
 begin
   if fpStdIn = nil then
   begin
-    fpStdIn := new_pfile(128);
+    fpStdIn := new_pfile(FILE_BUFF_DEFAULT);
     fpStdIn^.h := StdInputHandle;
     fpStdIn^.htype := HandleType(fpStdIn^.h);
     fpStdIn^.last_err := 0;
@@ -469,6 +540,19 @@ begin
 end;
 {$endif MSWINDOWS}
 
+function setvbuf(const f: pFile; const buff: Pointer; const mode: Integer;
+  const size: SizeUInt): Integer;
+begin
+  // TODO
+  Result := 0;
+end;
+
+function fflush(const f: pFile): Integer;
+begin
+  pfile_buff_flush(f);
+  Result := f^.last_err;
+end;
+
 function fEof(const f: pFile): Boolean;
 begin
   if f^.nRead > 0 then
@@ -511,56 +595,60 @@ begin
   end;
 end;
 
-function fopen(const fn, mode: PChar): pFile;
+function fPrintf(const f: pFile; const fmt: string; const args: array of const): Integer;
+const
+  cr: char = ESC_r;
 var
-  {$ifdef MSWINDOWS}
-  h: HANDLE;
-  acc, disp: DWORD;
-  {$endif}
+  s: String;
+  i, n: Integer;
+begin
+  s := Format(fmt, args);
+  Result := 0;
+  for i := 1 to length(s) do
+  begin
+    {$ifdef MSWINDOWS} // in text mode convert \n to \r\n when writing
+    if ((f^.flags and pFile_MODE_BINARY) = 0) and
+       (s[i] = ESC_n) and ((i = 1) or (s[i-1] <> ESC_r)) then
+    begin
+      if fWrite(f, @cr, sizeof(char)) <> sizeof(char) then
+        Exit(-1);
+    end;
+    {$endif}
+    if fWrite(f, @s[i], sizeof(char)) <> sizeof(char) then
+      Exit(-1);
+    inc(Result);
+  end;
+end;
+
+function fopen(const fn: PChar; mode: PChar): pFile;
+var
   flags: Cardinal;
 begin
   if mode = nil then
     exit(nil);
-  {$ifdef MSWINDOWS}
-  case mode[0] of
+  case mode^ of
     'r','R':begin
-      acc := GENERIC_READ;
-      disp := OPEN_EXISTING;
       flags := pFile_CAN_READ;
     end;
     'w','W':begin
-      acc := GENERIC_WRITE;
-      disp := CREATE_ALWAYS;
-      flags := pFile_CAN_WRITE;
+      flags := pFile_CAN_WRITE or pFile_OPEN_CREATE or pFile_OPEN_CLEAR;
     end;
     'a','A':begin
-      acc := GENERIC_WRITE;
-      disp := OPEN_ALWAYS;
-      flags := pFile_MODE_APPEND;
+      flags := pFile_CAN_WRITE or pFile_MODE_APPEND or pFile_OPEN_CREATE;
       // TODO implement append behavior
     end;
     else exit(nil);
   end;
-  if mode[1] = '+' then
+  inc(mode);
+  if mode^ = '+' then
   begin
+    inc(mode);
     flags := flags or pFile_CAN_READ or pFile_CAN_WRITE;
-    acc := GENERIC_READ or GENERIC_WRITE;
   end;
-  if (mode[1] = 'b') or ((mode[1] <> #0) and (mode[2]='b')) then
+  if mode^ = 'b' then
     flags := flags or pFile_MODE_BINARY;
-    // TODO implement text mode behavior
 
-  h := CreateFile(fn, acc, FILE_SHARE_READ or FILE_SHARE_WRITE, nil, disp, FILE_ATTRIBUTE_NORMAL, 0);
-  if h <> INVALID_HANDLE_VALUE then
-  begin
-    Result := new_pfile(128);
-    Result^.h := h;
-    Result^.htype := HandleType(h);
-    Result^.flags := flags;
-  end
-  else
-    Result := nil;
-  {$endif}
+  Result := pfile_handle_open(fn, flags);
 end;
 
 function freopen(const fn, mode: PChar; var f: pFile): pFile;
@@ -569,6 +657,49 @@ begin
   fclose(f);
   f := fopen(fn, mode);
   Result := f;
+end;
+
+function fseek64(const f: pFile; offset: Int64; const whence: Integer): Integer;
+begin
+  if whence = SEEK_CUR then // adjust current position depending on buffered data
+  begin
+    if f^.nRead > 0 then // read buffer not empty
+      dec(offset, f^.nRead); // actual position is farther, decrease offset
+    // if write buffer not empty actual position will move forward after flush
+    // no action needed
+  end;
+  pfile_buff_flush(f);
+  {$ifdef MSWINDOWS}
+  if SetFilePointerEx(f^.h, offset, nil, whence) then
+    Result := 0
+  else
+  begin
+    f^.last_err := GetLastError();
+    Result := f^.last_err;
+  end;
+  {$else}
+  Result := -1;
+  {$endif}
+end;
+
+function ftell64(const f: pFile): Int64;
+begin
+  {$ifdef MSWINDOWS}
+  if SetFilePointerEx(f^.h, 0, @Result, FILE_CURRENT) then
+  begin
+    if f^.nRead > 0 then // read buffer not empty
+      dec(Result, f^.nRead) // subtract read buffer count from actual position
+    else if f^.pCursor > 0 then // write buffer not empty
+      inc(Result, f^.pCursor); // add unwritten count to actual position
+  end
+  else
+  begin
+    f^.last_err := GetLastError();
+    Result := -1;
+  end;
+  {$else}
+  Result := -1;
+  {$endif}
 end;
 
 function fclose(var f: pFile): Integer;
@@ -597,6 +728,50 @@ end;
 function ferror(const f: pFile): Integer;
 begin
   Result := f^.last_err;
+end;
+
+procedure clearerr(const f: pFile);
+begin
+  pfile_set_at_eof(f^, False);
+  f^.last_err := 0;
+end;
+
+function ungetc(const ch: Integer; const f: pFile): Integer;
+var
+  buff: PChar;
+  dest: Pointer;
+  i: Integer;
+begin
+  if ch = EOF then Exit(EOF);
+  if f^.nRead = 0 then // read buffer is empty
+  begin
+    if f^.pCursor > 0 then // something is in write buffer
+      pfile_buff_flush(f);
+    buff := Pointer(f) + sizeof(fplua_FileRec);
+  end
+  else if (f^.nRead + sizeof(Char)) >= f^.size then
+    // read buffer is full
+    // should not happen if something was read from buffer before 'ungetc'
+    Exit(EOF) // TODO maybe realloc buffer for extra space?
+  else
+  begin
+    if f^.pCursor >= SizeOf(Char) then // there is enough space to step back
+    begin
+      Dec(f^.pCursor, sizeof(Char));
+      buff := Pointer(f) + sizeof(fplua_FileRec) + f^.pCursor;
+    end
+    else
+    begin
+      // move data in buffer to make space
+      buff := Pointer(f) + sizeof(fplua_FileRec) + f^.pCursor;
+      dest := Pointer(buff) + sizeof(Char);
+      Move(buff^, dest^, f^.nRead);
+    end;
+  end;
+  buff^ := chr(ch);
+  Result := ord(buff^);
+  inc(f^.nRead, SizeOf(Char));
+  pfile_set_at_eof(f^, False);
 end;
 
 function getc(const f: pFile): Integer;
@@ -660,6 +835,30 @@ begin
   s^ := #0;
   if (stream^.last_err <> 0) or (Result = s) then // error or nothing been read
     Result := Nil;
+end;
+
+function tmpfile(): pFile;
+var
+  tmpI: Integer;
+  tmpS: string;
+  flags: Cardinal;
+begin
+  tmpI := -1;
+  repeat
+    inc(tmpI);
+    if tmpI >= TMP_MAX then
+      Exit(nil);
+    tmpS := Format('fpl%.5x.tmp',[tmpI]);
+  until not FileExists(tmpS);
+  flags := pFile_CAN_READ or pFile_CAN_WRITE or pFile_MODE_BINARY or pFile_TEMP_FILE
+    or pFile_OPEN_CREATE or pFile_OPEN_CLEAR;
+  Result := pfile_handle_open(PChar(tmpS), flags);
+  if Result = nil then
+  begin
+    // try creating file in system temp folder
+    tmpS := SysUtils.GetTempDir() + tmpS;
+    Result := pfile_handle_open(PChar(tmpS), flags);
+  end;
 end;
 
 initialization
