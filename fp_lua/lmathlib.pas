@@ -1,6 +1,6 @@
 unit lmathlib;
 (*
-** Lua standard libraries
+** Standard mathematical library
 ** See Copyright Notice in lua.h
 *)
 {$i defines.inc}
