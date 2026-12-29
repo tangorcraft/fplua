@@ -133,7 +133,7 @@ end;
 //static int luaB_yield (lua_State *L)
 function luaB_yield(const L: Plua_State): Integer;
 begin
-  Result := lua_yield0(L, lua_gettop(L));
+  Result := lua_yield_fn(L, lua_gettop(L));
 end;
 
 

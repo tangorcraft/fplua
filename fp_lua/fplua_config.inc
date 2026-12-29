@@ -62,6 +62,11 @@
 *)
 {$define LUA_COMPAT_MODULE}
 
+{*
+@@ FPLUA_DYNLIBS enable loading of dynamic libraries
+*}
+{$define FPLUA_DYNLIBS}
+
 {$define FPLUA_EX_LOCK}
 {$define FPLUA_EX_THREADYEILD}
 {$define FPLUA_EX_THREAD_ACTIONS}

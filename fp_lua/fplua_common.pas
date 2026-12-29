@@ -15,6 +15,7 @@ const
   LUA_VERSION_NUM      = 503;
   LUA_VERSION_RELEASE  = '6';
 
+  // 'lua_version' function is called 'lua_version_n' (pascal is case insensitive)
   LUA_VERSION   = 'FP-Lua ' + LUA_VERSION_MAJOR + '.' + LUA_VERSION_MINOR;
   LUA_RELEASE   = LUA_VERSION + '.' + LUA_VERSION_RELEASE;
 
@@ -32,7 +33,7 @@ const
 (* thread status *)
 const
   LUA_OK        = 0;
-  LUA_YIELD     = 1; // 'lua_yield' function is called 'lua_yield0' (pascal is case insensitive)
+  LUA_YIELD     = 1; // 'lua_yield' function is called 'lua_yield_fn' (pascal is case insensitive)
   LUA_ERRRUN    = 2;
   LUA_ERRSYNTAX = 3;
   LUA_ERRMEM    = 4;

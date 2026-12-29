@@ -11,12 +11,16 @@ This implementation is based on C code for Lua version 5.3.6, released on 14 Sep
 
 While translating as close to C implementation as possible, there is
 a lof of differences between C and Pascal, here some important ones:
-* `lua_yield` function (macros over 'lua_yieldk') renamed to `lua_yield0`
+* `lua_yield` function (macros over 'lua_yieldk') renamed to `lua_yield_fn`
 to differentiate from `LUA_YIELD` constant (Pascal is case-insensitive);
 * `lua_version` function renamed to `lua_version_n`;
 * `Boolean` type used instead of `int` where it's applicable;
 * all procedures and functions use default calling conventions,
 i.e. `lua_CFunction`, `lua_KFunction` etc., are **not** delared as `cdecl`;
+  * This also means that libraries loaded with `lloadlib` are expected to be compiled
+  with FPC/Delphi for FP-Lua;
+  * it may be possible to load libraries compiled for original C implementation of Lua by
+  adding `{$calling cdecl}` to `fp_lua/defines.inc`, but it will most likely not work;
 * functions with variable argument number (vararg) use `array of const` argument;
 * Main porpose of this project is to make Lua virtual machine that can be integrated directly
 into Pascal/Delphi program, so integration with C libs or building a dynamic library to link
@@ -34,7 +38,7 @@ with another program with this project is not considered;
   * (Big maybe) Upgrade to latest Lua versions;
 
 * Translating code
-  * TODO libs: `loadlib.c loslib.c lstrlib.c ltablib.c lutf8lib.c`
+  * TODO libs: `loslib.c lstrlib.c ltablib.c lutf8lib.c`
 
 ## Support this project
 

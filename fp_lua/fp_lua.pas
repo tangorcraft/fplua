@@ -242,8 +242,8 @@ function lua_resume(const L, from: Plua_State; const narg: Integer): Integer;
 function lua_status(const L: Plua_State): Integer;
 function lua_isyieldable(const L: Plua_State): Boolean;
 
-// lua_yield -> lua_yield0 because there is LUA_YIELD constant (pascal is case insensitive)
-function lua_yield0(const L: Plua_State; const n: Integer): Integer;
+// lua_yield -> lua_yield_fn because there is LUA_YIELD constant (pascal is case insensitive)
+function lua_yield_fn(const L: Plua_State; const n: Integer): Integer;
 
 (*
 ** garbage-collection function
@@ -1674,7 +1674,7 @@ begin
 end;
 
 //#define lua_yield(L,n)          lua_yieldk(L, (n), 0, NULL)
-function lua_yield0(const L: Plua_State; const n: Integer): Integer;
+function lua_yield_fn(const L: Plua_State; const n: Integer): Integer;
 begin
   Result := ldo.lua_yieldk(L, n, 0, Nil);
 end;

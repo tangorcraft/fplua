@@ -1,7 +1,7 @@
 unit lctype;
 (*
 ** 'ctype' functions for Lua
-** See Copyright Notice in lua.h
+** See Copyright Notice in fp_lua.pas
 *)
 {$i defines.inc}
 
